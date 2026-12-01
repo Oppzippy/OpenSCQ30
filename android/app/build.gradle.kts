@@ -45,6 +45,7 @@ android {
     }
     namespace = "com.oppzippy.openscq30"
     compileSdk = 37
+    compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
