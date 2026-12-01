@@ -147,11 +147,11 @@ impl FromPacketBody for A3933StateUpdatePacket {
                     ambient_sound_mode_cycle,
                     sound_modes,
                     // TODO make these fields optional?
-                    touch_tone: extra.map(|e| e.0.0).unwrap_or_default(),
-                    wearing_detection: extra.map(|e| e.0.1).unwrap_or_default(),
-                    gaming_mode: extra.map(|e| e.0.2).unwrap_or_default(),
-                    case_battery_level: extra.map(|e| e.0.3).unwrap_or_default(),
-                    device_color: extra.map(|e| e.0.5).unwrap_or_default(),
+                    touch_tone: extra.map_or_default(|e| e.0.0),
+                    wearing_detection: extra.map_or_default(|e| e.0.1),
+                    gaming_mode: extra.map_or_default(|e| e.0.2),
+                    case_battery_level: extra.map_or_default(|e| e.0.3),
+                    device_color: extra.map_or_default(|e| e.0.5),
                     wind_noise_detection: extra.map(|e| e.0.6).unwrap_or_default(),
                 },
             ))

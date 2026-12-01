@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use cosmic::{
     Apply, Element,
     iced::alignment::{Horizontal, Vertical},
-    widget::{self},
+    widget,
 };
 
 use crate::{equalizer_line::EqualizerLine, fl, openscq30_v1_migration::LegacyEqualizerProfile};

@@ -52,13 +52,11 @@ pub fn string_vec(unparsed: &str) -> anyhow::Result<Vec<String>> {
         .has_headers(false)
         .from_reader(unparsed.as_bytes());
     let maybe_row = reader.records().next().transpose()?;
-    let strings = maybe_row
-        .map(|row| {
-            row.into_iter()
-                .map(|entry| entry.to_string())
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+    let strings = maybe_row.map_or_default(|row| {
+        row.into_iter()
+            .map(|entry| entry.to_string())
+            .collect::<Vec<_>>()
+    });
     Ok(strings)
 }
 

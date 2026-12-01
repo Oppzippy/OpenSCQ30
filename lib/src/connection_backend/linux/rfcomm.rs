@@ -18,11 +18,7 @@ use macaddr::MacAddr6;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     select,
-    sync::{
-        Mutex,
-        mpsc::{self},
-        watch,
-    },
+    sync::{Mutex, mpsc, watch},
 };
 use tracing::{Instrument, debug, debug_span, instrument, trace, trace_span, warn};
 
