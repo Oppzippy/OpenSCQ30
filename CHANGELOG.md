@@ -8,6 +8,7 @@
 
 - Add macOS support (beta)
 - Add support for Soundcore Space 2 (D1402)
+- Add support for Soundcore K20i (A3994)
 
 ## v2.13.0
 
