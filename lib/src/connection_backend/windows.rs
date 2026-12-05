@@ -1,4 +1,5 @@
 mod rfcomm;
+mod rfcomm_winsock;
 mod utils;
 
 use crate::{api::connection, connection_backend::ConnectionBackends};
