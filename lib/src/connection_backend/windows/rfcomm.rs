@@ -7,6 +7,7 @@ use std::{
 
 use async_trait::async_trait;
 use macaddr::MacAddr6;
+use thiserror::Error;
 use tokio::sync::{mpsc, watch};
 use tracing::{debug, debug_span, error, instrument, trace, warn};
 use windows::{
@@ -72,49 +73,33 @@ impl RfcommBackend for WindowsRfcommBackend {
     ) -> connection::Result<Arc<dyn RfcommConnection + Send + Sync>> {
         tokio::task::spawn_blocking(
             move || -> connection::Result<Arc<dyn RfcommConnection + Send + Sync>> {
-                let span = debug_span!(
-                    "RfcommBackend::connect",
-                    mac_address = tracing::field::display(mac_address),
-                );
-                let _span_guard = span.enter();
-
-                debug!("finding device with desired mac address");
-                let device = Self::get_bluetooth_device_from_mac_address(mac_address)?;
-
-                debug!("selecting RFCOMM service");
-                let service = match Self::select_service(&device, &service_selection_strategy) {
-                    Ok(service) => service,
-                    Err(connection::Error::DeviceNotFound { .. })
-                        if let RfcommServiceSelectionStrategy::Constant(uuid) =
-                            service_selection_strategy =>
-                    {
-                        warn!("RFCOMM service {uuid} not listed by WinRT, falling back to winsock");
-                        return Ok(Arc::new(WinsockRfcommConnection::connect(
-                            mac_address,
-                            uuid,
-                        )?));
+                match Self::connect_winrt(mac_address, service_selection_strategy) {
+                    Ok(connection) => Ok(connection),
+                    Err(ConnectWinrtError::RfcommServiceNotFound) => {
+                        Self::connect_winsock(mac_address, service_selection_strategy)
+                            .map(|connection| connection as _)
                     }
-                    Err(err) => return Err(err),
-                };
-
-                debug!("creating socket");
-                let socket = AgileReference::new(&StreamSocket::new()?)?;
-                socket
-                    .resolve()?
-                    .ConnectWithProtectionLevelAsync(
-                        &service.ConnectionHostName()?,
-                        &service.ConnectionServiceName()?,
-                        SocketProtectionLevel::BluetoothEncryptionAllowNullAuthentication,
-                    )?
-                    .join()?;
-
-                let connection =
-                    WindowsRfcommConnection::new(AgileReference::new(&device)?, socket)?;
-                Ok(Arc::new(connection))
+                    Err(ConnectWinrtError::ConnectionError(err)) => Err(err),
+                }
             },
         )
         .await
         .unwrap()
+    }
+}
+
+#[derive(Debug, Error)]
+enum ConnectWinrtError {
+    #[error("RFCOMM service not found")]
+    RfcommServiceNotFound,
+    #[error(transparent)]
+    ConnectionError(#[from] connection::Error),
+}
+
+impl From<windows::core::Error> for ConnectWinrtError {
+    #[track_caller]
+    fn from(err: windows::core::Error) -> Self {
+        Self::ConnectionError(connection::Error::from(err))
     }
 }
 
@@ -151,10 +136,57 @@ impl WindowsRfcommBackend {
         Ok(BluetoothDevice::FromIdAsync(&device_information.Id()?)?.join()?)
     }
 
+    #[instrument(skip(service_selection_strategy))]
+    fn connect_winrt(
+        mac_address: MacAddr6,
+        service_selection_strategy: RfcommServiceSelectionStrategy,
+    ) -> Result<Arc<WindowsRfcommConnection>, ConnectWinrtError> {
+        debug!("finding device with desired mac address");
+        let device = Self::get_bluetooth_device_from_mac_address(mac_address)?;
+
+        debug!("selecting RFCOMM service");
+        let service = Self::select_service(&device, &service_selection_strategy)?
+            .ok_or(ConnectWinrtError::RfcommServiceNotFound)?;
+
+        debug!("creating socket");
+        let socket = AgileReference::new(&StreamSocket::new()?)?;
+        socket
+            .resolve()?
+            .ConnectWithProtectionLevelAsync(
+                &service.ConnectionHostName()?,
+                &service.ConnectionServiceName()?,
+                SocketProtectionLevel::BluetoothEncryptionAllowNullAuthentication,
+            )?
+            .join()?;
+
+        let connection = WindowsRfcommConnection::new(AgileReference::new(&device)?, socket)?;
+        Ok(Arc::new(connection))
+    }
+
+    #[instrument(skip(service_selection_strategy))]
+    fn connect_winsock(
+        mac_address: MacAddr6,
+        service_selection_strategy: RfcommServiceSelectionStrategy,
+    ) -> Result<Arc<WinsockRfcommConnection>, connection::Error> {
+        debug!("connecting using winsock");
+        match service_selection_strategy {
+            RfcommServiceSelectionStrategy::Constant(uuid) => Ok(Arc::new(
+                WinsockRfcommConnection::connect(mac_address, uuid)?,
+            )),
+            RfcommServiceSelectionStrategy::Dynamic(_) => {
+                debug!("dynamic service selection strategy is not implemented for winsock backend");
+                Err(connection::Error::DeviceNotFound {
+                    source: None,
+                    location: Location::caller(),
+                })
+            }
+        }
+    }
+
     fn select_service(
         device: &BluetoothDevice,
         service_selection_strategy: &RfcommServiceSelectionStrategy,
-    ) -> connection::Result<RfcommDeviceService> {
+    ) -> connection::Result<Option<RfcommDeviceService>> {
         match service_selection_strategy {
             RfcommServiceSelectionStrategy::Constant(uuid) => {
                 let service_id = RfcommServiceId::FromUuid(uuid.as_guid())?;
@@ -174,12 +206,7 @@ impl WindowsRfcommBackend {
                     "looking for specific RFCOMM service {uuid}, found: {:?}",
                     services_by_uuid.keys()
                 );
-                services_by_uuid
-                    .remove(uuid)
-                    .ok_or(connection::Error::DeviceNotFound {
-                        source: None,
-                        location: Location::caller(),
-                    })
+                Ok(services_by_uuid.remove(uuid))
             }
             RfcommServiceSelectionStrategy::Dynamic(select_service) => {
                 let services = device.GetRfcommServicesAsync()?.join()?.Services()?;
@@ -191,12 +218,7 @@ impl WindowsRfcommBackend {
                 debug!("found RFCOMM services: {:?}", services_by_uuid.keys());
                 let uuid = select_service(services_by_uuid.keys().copied().collect());
                 debug!("using RFCOMM service: {uuid:?}");
-                services_by_uuid
-                    .remove(&uuid)
-                    .ok_or(connection::Error::DeviceNotFound {
-                        source: None,
-                        location: Location::caller(),
-                    })
+                Ok(services_by_uuid.remove(&uuid))
             }
         }
     }
