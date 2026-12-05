@@ -31,8 +31,8 @@ use crate::{
 };
 
 use super::{
+    rfcomm_winsock::WinsockRfcommConnection,
     utils::{GuidAsUuidExt, WindowsMacAddressExt},
-    winsock::WinsockRfcommConnection,
 };
 
 #[derive(Default)]
