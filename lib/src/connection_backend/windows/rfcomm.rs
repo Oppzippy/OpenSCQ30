@@ -73,6 +73,13 @@ impl RfcommBackend for WindowsRfcommBackend {
     ) -> connection::Result<Arc<dyn RfcommConnection + Send + Sync>> {
         tokio::task::spawn_blocking(
             move || -> connection::Result<Arc<dyn RfcommConnection + Send + Sync>> {
+                if std::env::var("OPENSCQ30_FORCE_WINSOCK")
+                    .is_ok_and(|force_winsock| force_winsock == "1")
+                {
+                    return Self::connect_winsock(mac_address, service_selection_strategy)
+                        .map(|connection| connection as _);
+                }
+
                 match Self::connect_winrt(mac_address, service_selection_strategy) {
                     Ok(connection) => Ok(connection),
                     Err(ConnectWinrtError::RfcommServiceNotFound) => {
