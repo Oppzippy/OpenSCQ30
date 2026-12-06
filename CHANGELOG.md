@@ -8,6 +8,11 @@
 
 - Add macOS support (beta)
 - Add support for Soundcore Space 2 (D1402)
+- Add Soundcore Liberty 4 NC dual connections, ldac, and sound mode cycle
+
+#### Fixes
+
+- Fix Soundcore Motion+ connection issues on Windows
 
 ## v2.13.0
 
