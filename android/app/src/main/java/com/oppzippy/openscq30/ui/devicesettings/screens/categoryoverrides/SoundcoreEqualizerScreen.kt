@@ -59,6 +59,7 @@ private const val SETTING_ID_VOLUME_ADJUSTMENTS = "volumeAdjustments"
 
 val deviceBlacklist = hashSetOf(
     "SoundcoreA3116", // volume adjustments are unknown, so they would be shown as all 0s
+    "SoundcoreA3118", // preset volume adjustments are unknown, so they would be shown as all 0s
 )
 
 object SoundcoreEqualizerScreen : CategoryOverride {
