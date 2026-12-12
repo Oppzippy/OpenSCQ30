@@ -12,6 +12,7 @@ use crate::{
     macros::enum_subset,
 };
 
+mod packet_handler;
 mod setting_handler;
 mod state_modifier;
 
@@ -36,5 +37,9 @@ where
             .push(Box::new(state_modifier::VolumeStateModifier::new(
                 packet_io,
             )));
+        self.packet_handlers.set_handler(
+            packet_handler::VolumePacketHandler::COMMAND,
+            Box::new(packet_handler::VolumePacketHandler),
+        );
     }
 }

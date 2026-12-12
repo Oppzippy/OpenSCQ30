@@ -52,18 +52,27 @@ const CONFIG: SoundcoreDeviceConfig = SoundcoreDeviceConfig {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
+    use std::{borrow::Cow, sync::Arc, time::Duration};
+
+    use macaddr::MacAddr6;
+    use tokio::sync::mpsc;
 
     use crate::{
         DeviceModel,
+        api::device::OpenSCQ30DeviceRegistry,
+        connection_backend::mock::rfcomm::MockRfcommBackend,
         devices::soundcore::{
-            a3118::packets::outbound::{
-                POWER_OFF_COMMAND, REQUEST_STATE_COMMAND, SET_AUTO_POWER_OFF_COMMAND,
-                SET_EQUALIZER_COMMAND, SET_VOICE_PROMPT_COMMAND, SET_VOLUME_COMMAND,
+            a3118::packets::{
+                inbound::A3118VolumePacket,
+                outbound::{
+                    POWER_OFF_COMMAND, REQUEST_STATE_COMMAND, SET_AUTO_POWER_OFF_COMMAND,
+                    SET_EQUALIZER_COMMAND, SET_VOICE_PROMPT_COMMAND, SET_VOLUME_COMMAND,
+                },
             },
             common::device::test_utils::TestSoundcoreDevice,
         },
         settings::{self, SettingId},
+        storage::OpenSCQ30Database,
     };
 
     use super::*;
@@ -237,6 +246,37 @@ mod tests {
             )
             .await;
         device.assert_setting_values([(SettingId::Volume, 31.into())]);
+    }
+
+    /// The device sends 01 09 with the new volume when its volume buttons are pressed
+    #[tokio::test(start_paused = true)]
+    async fn volume_button_press_updates_volume() {
+        let (inbound_sender, inbound_receiver) = mpsc::channel(10);
+        let (outbound_sender, _outbound_receiver) = mpsc::channel(10);
+        let registry = super::device_registry(
+            Arc::new(MockRfcommBackend::new(inbound_receiver, outbound_sender)),
+            Arc::new(OpenSCQ30Database::new_in_memory().await.unwrap()),
+            DeviceModel::SoundcoreA3118,
+        );
+        inbound_sender
+            .send(captured_state_packet().bytes(CONFIG.checksum_kind))
+            .await
+            .unwrap();
+        let device = registry.connect(MacAddr6::nil()).await.unwrap();
+
+        inbound_sender
+            .send(
+                packet::Inbound::new(A3118VolumePacket::COMMAND, vec![0x09])
+                    .bytes(CONFIG.checksum_kind),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(1)).await;
+
+        assert_eq!(
+            settings::Value::from(9),
+            settings::Value::from(device.setting(&SettingId::Volume).unwrap())
+        );
     }
 
     #[tokio::test(start_paused = true)]
