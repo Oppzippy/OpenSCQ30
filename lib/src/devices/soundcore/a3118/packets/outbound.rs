@@ -12,6 +12,7 @@ pub const SET_VOICE_PROMPT_COMMAND: packet::Command = packet::Command([0x01, 0x8
 pub const SET_AUTO_POWER_OFF_COMMAND: packet::Command = packet::Command([0x01, 0x84]);
 pub const SET_VOLUME_COMMAND: packet::Command = packet::Command([0x01, 0x88]);
 pub const POWER_OFF_COMMAND: packet::Command = packet::Command([0x01, 0x89]);
+pub const SET_BASS_UP_COMMAND: packet::Command = packet::Command([0x01, 0x8a]);
 
 pub fn request_state() -> packet::Outbound {
     packet::Outbound::new(REQUEST_STATE_COMMAND, Vec::new())

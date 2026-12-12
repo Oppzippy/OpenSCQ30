@@ -28,6 +28,7 @@ soundcore_device!(
         builder.a3118_equalizer().await;
         builder.a3118_volume(31);
         builder.a3118_voice_prompt();
+        builder.a3118_bass_up();
         builder.a3118_auto_power_off();
         builder.a3118_power_off();
         builder.single_battery(5);
@@ -59,14 +60,15 @@ mod tests {
 
     use crate::{
         DeviceModel,
-        api::device::OpenSCQ30DeviceRegistry,
+        api::device::{OpenSCQ30Device, OpenSCQ30DeviceRegistry},
         connection_backend::mock::rfcomm::MockRfcommBackend,
         devices::soundcore::{
             a3118::packets::{
-                inbound::A3118VolumePacket,
+                inbound::{A3118VolumePacket, BASS_UP_UPDATE_COMMAND},
                 outbound::{
                     POWER_OFF_COMMAND, REQUEST_STATE_COMMAND, SET_AUTO_POWER_OFF_COMMAND,
-                    SET_EQUALIZER_COMMAND, SET_VOICE_PROMPT_COMMAND, SET_VOLUME_COMMAND,
+                    SET_BASS_UP_COMMAND, SET_EQUALIZER_COMMAND, SET_VOICE_PROMPT_COMMAND,
+                    SET_VOLUME_COMMAND,
                 },
             },
             common::device::test_utils::TestSoundcoreDevice,
@@ -91,7 +93,7 @@ mod tests {
             [
                 0x03, // battery level
                 0x00, // is charging
-                0x00, // unknown
+                0x00, // bass up
                 equalizer_preset_id,
             ]
             .into_iter()
@@ -127,6 +129,7 @@ mod tests {
             (SettingId::IsCharging, Cow::from("No").into()),
             (SettingId::Volume, 13.into()),
             (SettingId::VoicePrompt, true.into()),
+            (SettingId::BassUp, false.into()),
             (SettingId::AutoPowerOff, Cow::from("ThirtyMinutes").into()),
             (SettingId::FirmwareVersion, Cow::from("00.55").into()),
             (
@@ -248,11 +251,29 @@ mod tests {
         device.assert_setting_values([(SettingId::Volume, 31.into())]);
     }
 
-    /// The device sends 01 09 with the new volume when its volume buttons are pressed
+    /// Byte 2 changed from 0 to 1 when BassUp was turned on with the Bass button
     #[tokio::test(start_paused = true)]
-    async fn volume_button_press_updates_volume() {
+    async fn parses_state_update_packet_with_bass_up_on() {
+        let mut state_packet = captured_state_packet();
+        state_packet.body[2] = 0x01;
+        let device = TestSoundcoreDevice::new(
+            super::device_registry,
+            DeviceModel::SoundcoreA3118,
+            HashMap::from([(REQUEST_STATE_COMMAND, state_packet)]),
+            CONFIG,
+        )
+        .await;
+        device.assert_setting_values([(SettingId::BassUp, true.into())]);
+    }
+
+    /// Connects to a device and returns it with a sender for packets the device sends unprompted
+    async fn connect_with_inbound_sender() -> (
+        Arc<dyn OpenSCQ30Device + Send + Sync>,
+        mpsc::Sender<Vec<u8>>,
+        mpsc::Receiver<Vec<u8>>,
+    ) {
         let (inbound_sender, inbound_receiver) = mpsc::channel(10);
-        let (outbound_sender, _outbound_receiver) = mpsc::channel(10);
+        let (outbound_sender, outbound_receiver) = mpsc::channel(10);
         let registry = super::device_registry(
             Arc::new(MockRfcommBackend::new(inbound_receiver, outbound_sender)),
             Arc::new(OpenSCQ30Database::new_in_memory().await.unwrap()),
@@ -263,6 +284,13 @@ mod tests {
             .await
             .unwrap();
         let device = registry.connect(MacAddr6::nil()).await.unwrap();
+        (device, inbound_sender, outbound_receiver)
+    }
+
+    /// The device sends 01 09 with the new volume when its volume buttons are pressed
+    #[tokio::test(start_paused = true)]
+    async fn volume_button_press_updates_volume() {
+        let (device, inbound_sender, _outbound_receiver) = connect_with_inbound_sender().await;
 
         inbound_sender
             .send(
@@ -277,6 +305,39 @@ mod tests {
             settings::Value::from(9),
             settings::Value::from(device.setting(&SettingId::Volume).unwrap())
         );
+    }
+
+    /// The device sends 01 0a with the new state when its Bass button is pressed
+    #[tokio::test(start_paused = true)]
+    async fn bass_button_press_updates_bass_up() {
+        let (device, inbound_sender, _outbound_receiver) = connect_with_inbound_sender().await;
+
+        inbound_sender
+            .send(
+                packet::Inbound::new(BASS_UP_UPDATE_COMMAND, vec![0x01])
+                    .bytes(CONFIG.checksum_kind),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(1)).await;
+
+        assert_eq!(
+            settings::Value::from(true),
+            settings::Value::from(device.setting(&SettingId::BassUp).unwrap())
+        );
+    }
+
+    /// Expected packets match what the Soundcore app sent in a capture
+    #[tokio::test(start_paused = true)]
+    async fn set_bass_up_matches_soundcore_app() {
+        let mut device = test_device().await;
+        device
+            .assert_set_settings_response_unordered(
+                vec![(SettingId::BassUp, true.into())],
+                vec![packet::Outbound::new(SET_BASS_UP_COMMAND, vec![0x01])],
+            )
+            .await;
+        device.assert_setting_values([(SettingId::BassUp, true.into())]);
     }
 
     #[tokio::test(start_paused = true)]

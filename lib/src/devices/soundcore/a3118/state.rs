@@ -11,6 +11,7 @@ use super::packets::inbound::A3118StateUpdatePacket;
 pub struct A3118State {
     battery: SingleBattery,
     equalizer_configuration: a3118::structures::EqualizerConfiguration,
+    bass_up: a3118::structures::BassUp,
     volume: a3118::structures::Volume,
     voice_prompt: VoicePrompt,
     auto_power_off_duration: a3118::structures::AutoPowerOffDuration,
@@ -24,6 +25,7 @@ impl From<A3118StateUpdatePacket> for A3118State {
         Self {
             battery: packet.battery,
             equalizer_configuration: packet.equalizer_configuration,
+            bass_up: packet.bass_up,
             volume: packet.volume,
             voice_prompt: packet.voice_prompt,
             auto_power_off_duration: packet.auto_power_off_duration,

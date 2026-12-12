@@ -20,6 +20,8 @@ pub type EqualizerConfiguration = common::structures::EqualizerConfiguration<1, 
 /// them while a preset is selected.
 pub const CUSTOM_EQUALIZER_PRESET_ID: u16 = 0xfe;
 
+common::structures::flag!(BassUp);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct Volume(pub u8);
 

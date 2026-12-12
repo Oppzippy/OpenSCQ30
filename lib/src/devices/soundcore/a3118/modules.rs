@@ -82,3 +82,23 @@ where
         );
     }
 }
+
+impl<StateType> SoundcoreDeviceBuilder<StateType>
+where
+    StateType: MaybeHas<a3118::structures::BassUp> + Clone + Send + Sync + 'static,
+{
+    pub fn a3118_bass_up(&mut self) {
+        let packet_io = self.packet_io_controller().clone();
+        self.module_collection()
+            .add_flag::<a3118::structures::BassUp>(
+                packet_io,
+                FlagConfiguration {
+                    category_id: CategoryId::Miscellaneous,
+                    setting_id: SettingId::BassUp,
+                    set_command: a3118::packets::outbound::SET_BASS_UP_COMMAND,
+                    update_command: Some(a3118::packets::inbound::BASS_UP_UPDATE_COMMAND),
+                    is_inverted: false,
+                },
+            );
+    }
+}

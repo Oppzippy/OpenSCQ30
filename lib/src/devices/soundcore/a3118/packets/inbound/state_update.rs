@@ -21,6 +21,7 @@ use crate::devices::soundcore::{
 pub struct A3118StateUpdatePacket {
     pub battery: SingleBattery,
     pub equalizer_configuration: a3118::structures::EqualizerConfiguration,
+    pub bass_up: a3118::structures::BassUp,
     pub volume: a3118::structures::Volume,
     pub voice_prompt: VoicePrompt,
     pub auto_power_off_duration: a3118::structures::AutoPowerOffDuration,
@@ -39,7 +40,7 @@ impl FromPacketBody for A3118StateUpdatePacket {
             map(
                 (
                     SingleBattery::take,
-                    le_u8, // unknown
+                    a3118::structures::BassUp::take,
                     a3118::structures::take_equalizer_configuration,
                     le_u8, // unknown
                     a3118::structures::Volume::take,
@@ -50,9 +51,9 @@ impl FromPacketBody for A3118StateUpdatePacket {
                 ),
                 |(
                     battery,
-                    _unknown1,
+                    bass_up,
                     equalizer_configuration,
-                    _unknown2,
+                    _unknown,
                     volume,
                     voice_prompt,
                     auto_power_off_duration,
@@ -61,6 +62,7 @@ impl FromPacketBody for A3118StateUpdatePacket {
                 )| Self {
                     battery,
                     equalizer_configuration,
+                    bass_up,
                     volume,
                     voice_prompt,
                     auto_power_off_duration,
@@ -83,7 +85,7 @@ impl ToPacket for A3118StateUpdatePacket {
     fn body(&self) -> Vec<u8> {
         [self.battery.level.0, self.battery.is_charging as u8]
             .into_iter()
-            .chain(iter::once(0)) // unknown
+            .chain(self.bass_up.bytes())
             .chain(iter::once(self.equalizer_configuration.preset_id() as u8))
             .chain(
                 self.equalizer_configuration
