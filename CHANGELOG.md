@@ -9,10 +9,12 @@
 - Add macOS support (beta)
 - Add support for Soundcore Space 2 (D1402)
 - Add Soundcore Liberty 4 NC dual connections, ldac, and sound mode cycle
+- Add support for Soundcore Q21i NC (A3004) and dual connections for Soundcore Q20i / Q21i NC (A3004)
 
 #### Fixes
 
 - Fix Soundcore Motion+ connection issues on Windows
+- Fix Bass Booster equalizer preset ID for Soundcore Q20i / Q21i NC (A3004)
 
 ## v2.13.0
 
