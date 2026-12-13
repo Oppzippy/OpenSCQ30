@@ -1,6 +1,7 @@
 use std::{
     collections::HashSet,
     panic::Location,
+    pin::pin,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -21,6 +22,7 @@ use tokio::{
     sync::{Mutex, mpsc, watch},
 };
 use tracing::{Instrument, debug, debug_span, instrument, trace, trace_span, warn};
+use uuid::Uuid;
 
 use crate::{
     api::connection::{
@@ -29,6 +31,80 @@ use crate::{
     connection::RfcommServiceSelectionStrategy,
     util::AbortOnDropHandle,
 };
+
+const SOUNDCORE_BLE_WRITE_UUID: Uuid = Uuid::from_u128(0x00007777_0000_1000_8000_00805f9b34fb);
+const SOUNDCORE_BLE_NOTIFY_UUID: Uuid = Uuid::from_u128(0x00008888_0000_1000_8000_00805f9b34fb);
+
+/// Some dual-mode Soundcore devices (e.g. Liberty 4 NC / A3947 under BlueZ)
+/// reset or stop answering RFCOMM control packets after a BLE connection or
+/// reconnection whenever a notification is pending on their BLE notify
+/// characteristic (`00008888`). Briefly subscribing to drain any queued packet
+/// unblocks RFCOMM without affecting devices that do not expose this GATT service.
+async fn drain_stale_ble_notifications(device: &Device) {
+    let services = match device.services().await {
+        Ok(services) => services,
+        Err(err) => {
+            trace!("skipping BLE notification drain (GATT services unavailable): {err:?}");
+            return;
+        }
+    };
+
+    for service in services {
+        let Ok(characteristics) = service.characteristics().await else {
+            continue;
+        };
+        let mut has_write = false;
+        let mut notify_char = None;
+        for ch in characteristics {
+            match ch.uuid().await {
+                Ok(uuid) if uuid == SOUNDCORE_BLE_WRITE_UUID => has_write = true,
+                Ok(uuid) if uuid == SOUNDCORE_BLE_NOTIFY_UUID => notify_char = Some(ch),
+                _ => {}
+            }
+        }
+        let (true, Some(notify_char)) = (has_write, notify_char) else {
+            continue;
+        };
+
+        if matches!(notify_char.notifying().await, Ok(Some(true))) {
+            trace!("BLE notify characteristic already notifying, skipping drain");
+            return;
+        }
+
+        debug!("draining pending BLE notifications on {SOUNDCORE_BLE_NOTIFY_UUID}");
+        let subscribed = {
+            match notify_char.notify().await {
+                Ok(stream) => {
+                    let mut stream = pin!(stream);
+                    if let Ok(Some(packet)) =
+                        tokio::time::timeout(Duration::from_millis(300), stream.next()).await
+                    {
+                        debug!(
+                            "drained {} byte BLE notification before RFCOMM",
+                            packet.len()
+                        );
+                    }
+                    true
+                }
+                Err(err) => {
+                    debug!("failed to drain BLE notifications, continuing anyway: {err:?}");
+                    false
+                }
+            }
+        };
+
+        if subscribed {
+            // Wait briefly for bluer's async StopNotify task to finish.
+            for _ in 0..10 {
+                if !matches!(notify_char.notifying().await, Ok(Some(true))) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+        return;
+    }
+}
 
 pub struct BluerRfcommBackend {
     session: Session,
@@ -159,6 +235,8 @@ impl RfcommBackend for BluerRfcommBackend {
             }
         };
         debug!("using RFCOMM service {uuid}");
+
+        drain_stale_ble_notifications(&device).await;
 
         let mut rfcomm_handle = self
             .session
