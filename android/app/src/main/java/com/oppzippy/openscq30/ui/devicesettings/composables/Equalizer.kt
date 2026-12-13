@@ -140,7 +140,7 @@ private fun EqualizerTextInput(
             color = MaterialTheme.colorScheme.onSurface,
         ),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.DecimalSigned),
         singleLine = true,
         value = reformattedText,
         onValueChange = {
