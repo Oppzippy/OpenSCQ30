@@ -31,6 +31,7 @@ pub fn setting_value(setting: &Setting, unparsed: Option<String>) -> anyhow::Res
             parse_equalizer(setting, &unparsed.ok_or(required_err)?)
         }
         Setting::HueColorPicker { .. } => parse_hue(&unparsed.ok_or(required_err)?),
+        Setting::ColorPicker { .. } => parse_color(&unparsed.ok_or(required_err)?),
         Setting::Information { .. } => parse_information(),
         Setting::ImportString { .. } => parse_import_string(unparsed.ok_or(required_err)?),
         Setting::Action => Ok(Value::Bool(true)),
@@ -143,6 +144,12 @@ fn parse_equalizer(setting: &settings::Equalizer, unparsed: &str) -> anyhow::Res
 fn parse_hue(unparsed: &str) -> anyhow::Result<Value> {
     let number = primitives::f32(unparsed)?;
     Ok(number.into())
+}
+
+fn parse_color(unparsed: &str) -> anyhow::Result<Value> {
+    let color = settings::parse_hex_color(unparsed)
+        .ok_or_else(|| anyhow!("expected a color in the form #rrggbb, got {unparsed}"))?;
+    Ok(Cow::<str>::Owned(settings::color_to_hex(color)).into())
 }
 
 fn parse_information() -> anyhow::Result<Value> {

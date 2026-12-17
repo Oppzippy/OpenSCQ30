@@ -37,13 +37,14 @@ where
 
         // Changing the effect or the brightness turns the lights on (checked on firmware 03.12),
         // so an explicit switch change goes last.
-        if current.effect != target.effect {
+        if current.effect != target.effect || current.colors() != target.colors() {
             self.packet_io
                 .send_with_response(&a3134::packets::outbound::set_lights_effect(target))
                 .await?;
             state_sender.send_modify(|state| {
                 let lights: &mut Lights = state.get_mut();
                 lights.effect = target.effect;
+                lights.copy_effect_colors_from(target);
                 lights.is_enabled = true;
             });
         }

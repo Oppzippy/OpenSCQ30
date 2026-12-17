@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -152,6 +153,12 @@ private fun FallbackSettingCategoryScreen(
                 is Setting.HueColorPicker -> HueColorPicker(
                     name = name,
                     hue = setting.hue,
+                    onChange = { setSetting(settingId, it.toValue()) },
+                )
+
+                is Setting.ColorPicker -> RgbColorPicker(
+                    name = name,
+                    color = Color(setting.red, setting.green, setting.blue),
                     onChange = { setSetting(settingId, it.toValue()) },
                 )
 
@@ -383,6 +390,57 @@ private fun HueColorPicker(name: String, hue: Float, onChange: (Float) -> Unit) 
             value = displayedHue,
             valueRange = 0f..360f,
             onValueChange = { setDisplayedHue(it) },
+        )
+    }
+}
+
+/** Hue, saturation and brightness sliders with a preview. Calls onChange with "#rrggbb". */
+@Composable
+private fun RgbColorPicker(name: String, color: Color, onChange: (String) -> Unit) {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    val (displayedHsv, setDisplayedHsv) = throttledState(
+        value = hsv.toList(),
+        duration = 250,
+        onValueChange = {
+            val argb = android.graphics.Color.HSVToColor(it.toFloatArray())
+            onChange("#%06x".format(argb and 0xffffff))
+        },
+    )
+    val displayedColor = Color(android.graphics.Color.HSVToColor(displayedHsv.toFloatArray()))
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(text = name)
+            Spacer(
+                Modifier
+                    .background(displayedColor, CircleShape)
+                    .size(24.dp),
+            )
+        }
+        Text(stringResource(R.string.hue))
+        Slider(
+            modifier = Modifier.testTag("$name hue slider"),
+            value = displayedHsv[0],
+            valueRange = 0f..360f,
+            onValueChange = { setDisplayedHsv(listOf(it, displayedHsv[1], displayedHsv[2])) },
+        )
+        Text(stringResource(R.string.saturation))
+        Slider(
+            modifier = Modifier.testTag("$name saturation slider"),
+            value = displayedHsv[1],
+            valueRange = 0f..1f,
+            onValueChange = { setDisplayedHsv(listOf(displayedHsv[0], it, displayedHsv[2])) },
+        )
+        Text(stringResource(R.string.brightness))
+        Slider(
+            modifier = Modifier.testTag("$name brightness slider"),
+            value = displayedHsv[2],
+            valueRange = 0f..1f,
+            onValueChange = { setDisplayedHsv(listOf(displayedHsv[0], displayedHsv[1], it)) },
         )
     }
 }

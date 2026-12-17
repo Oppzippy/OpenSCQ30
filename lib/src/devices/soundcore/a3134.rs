@@ -192,6 +192,27 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn light_colors_are_sent_with_the_effect() {
+        let mut device = test_device_with_state(state_update_body_firmware_9()).await;
+        device.assert_setting_values([
+            (SettingId::LightColor1, Cow::from("#0014ff").into()),
+            (SettingId::LightColor4, Cow::from("#cc00ff").into()),
+        ]);
+        assert_eq!(device.inner().setting(&SettingId::LightColor5), None);
+
+        device
+            .assert_set_settings_response(
+                vec![(SettingId::LightColor1, Cow::from("#ffffff").into())],
+                vec![packet::Outbound::new(
+                    packet::Command([0x0e, 0x07]),
+                    vec![4, 4, 255, 255, 255, 94, 0, 255, 138, 0, 255, 204, 0, 255],
+                )],
+            )
+            .await;
+        device.assert_setting_values([(SettingId::LightColor1, Cow::from("#ffffff").into())]);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn auracast_is_read_with_and_without_extra_trailing_bytes() {
         for (mut body, index) in [
             (state_update_body(), 151),

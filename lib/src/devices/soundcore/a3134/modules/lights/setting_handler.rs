@@ -6,7 +6,7 @@ use crate::{
     api::settings::{Setting, SettingId, Value},
     devices::soundcore::{
         a3134::structures::{Lights, LightsBrightness},
-        common::settings_manager::{SettingHandler, SettingHandlerResult},
+        common::settings_manager::{SettingHandler, SettingHandlerError, SettingHandlerResult},
     },
     settings,
 };
@@ -39,6 +39,10 @@ where
                 value: lights.brightness.inner().into(),
             },
             LightsSetting::LightsMode => Setting::select_from_enum_all_variants(lights.effect),
+            color_setting => {
+                let [red, green, blue] = *lights.colors().get(color_setting.color_index()?)?;
+                Setting::ColorPicker { red, green, blue }
+            }
         })
     }
 
@@ -65,6 +69,15 @@ where
                 );
             }
             LightsSetting::LightsMode => lights.effect = value.try_as_enum_variant()?,
+            color_setting => {
+                let new_color = settings::parse_hex_color(value.try_as_str()?)
+                    .ok_or(SettingHandlerError::MissingData)?;
+                let color = color_setting
+                    .color_index()
+                    .and_then(|index| lights.colors_mut().get_mut(index))
+                    .ok_or(SettingHandlerError::MissingData)?;
+                *color = new_color;
+            }
         }
         Ok(())
     }

@@ -322,6 +322,19 @@ impl Lights {
         )
     }
 
+    /// Colors of the selected effect
+    pub fn colors(&self) -> &[Rgb] {
+        &self.effect_colors[usize::from(self.effect.byte())]
+    }
+
+    pub fn colors_mut(&mut self) -> &mut [Rgb] {
+        &mut self.effect_colors[usize::from(self.effect.byte())]
+    }
+
+    pub fn copy_effect_colors_from(&mut self, other: &Self) {
+        self.effect_colors.clone_from(&other.effect_colors);
+    }
+
     /// The speaker keeps colors per effect, and selecting an effect sends them along.
     pub fn effect_body(&self, effect: LightsEffect) -> Vec<u8> {
         let colors = &self.effect_colors[usize::from(effect.byte())];

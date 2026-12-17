@@ -10,6 +10,9 @@
     <string name="add">Add</string>
     <string name="create">Create</string>
     <string name="cancel">Cancel</string>
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Brightness</string>
     <string name="name">Name</string>
     <string name="delete_confirm">Are you sure you want to delete \"%s\"?</string>
     <string name="delete">Delete</string>

@@ -250,6 +250,7 @@ mod tests {
                                 Some(value.into())
                             }
                             Setting::HueColorPicker { hue } => Some(hue.into()),
+                            setting @ Setting::ColorPicker { .. } => Some(setting.into()),
                             Setting::ModifiableSelect { .. }
                             | Setting::Information { .. }
                             | Setting::ImportString { .. } => None,

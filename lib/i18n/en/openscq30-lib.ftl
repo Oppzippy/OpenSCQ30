@@ -287,6 +287,7 @@ bounce = Bounce
 button-light = Button Light
 auracast = Auracast
 play-pause = Play/Pause
+light-color-n = Light Color { $number }
 
 bluetooth = Bluetooth
 local = Local

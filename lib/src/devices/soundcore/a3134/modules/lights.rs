@@ -22,8 +22,28 @@ enum_subset!(
         LightsEnabled,
         LightsBrightness,
         LightsMode,
+        LightColor1,
+        LightColor2,
+        LightColor3,
+        LightColor4,
+        LightColor5,
+        LightColor6,
     }
 );
+
+impl LightsSetting {
+    fn color_index(&self) -> Option<usize> {
+        match self {
+            Self::LightsEnabled | Self::LightsBrightness | Self::LightsMode => None,
+            Self::LightColor1 => Some(0),
+            Self::LightColor2 => Some(1),
+            Self::LightColor3 => Some(2),
+            Self::LightColor4 => Some(3),
+            Self::LightColor5 => Some(4),
+            Self::LightColor6 => Some(5),
+        }
+    }
+}
 
 impl<T> ModuleCollection<T>
 where

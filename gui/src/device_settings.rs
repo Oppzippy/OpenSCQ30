@@ -12,7 +12,7 @@ use cosmic::{
     Element, Task,
     app::context_drawer::ContextDrawer,
     iced::{Length, keyboard},
-    widget::{self, menu::KeyBind, nav_bar},
+    widget::{self, color_picker::ColorPickerUpdate, menu::KeyBind, nav_bar},
 };
 use legacy_migration::LegacyMigrationModel;
 use openscq30_i18n::Translate;
@@ -57,6 +57,8 @@ pub enum Message {
     SetTimeMinute(SettingId, String),
     SetTimePm(SettingId, bool),
     RefreshTimeTwelveHour(SettingId),
+    ToggleColorPicker(SettingId),
+    ColorPicker(widget::color_picker::ColorPickerUpdate),
 }
 
 impl From<quick_presets::Message> for Message {
@@ -90,6 +92,9 @@ pub struct DeviceSettingsModel {
     quick_presets_model: quick_presets::QuickPresetsModel,
     throttle: throttle::Throttle,
     key_binds: HashMap<KeyBind, KeyBindAction>,
+    /// Only one color picker can be open at a time, since its updates don't say which setting they
+    /// belong to.
+    open_color_picker: Option<SettingId>,
 }
 
 #[derive(Debug)]
@@ -148,6 +153,12 @@ enum SettingVariantUiState {
         /// in degrees, 0 to 360
         hue: f32,
     },
+    ColorPicker {
+        color: [u8; 3],
+        /// The color when the picker was opened, restored on cancel
+        color_before_opening: [u8; 3],
+        model: Box<ColorPickerState>,
+    },
     Action,
     TimeOfDay {
         minutes_after_midnight: MinutesAfterMidnight,
@@ -196,6 +207,11 @@ impl From<Setting> for SettingVariantUiState {
                 confirmation_message,
             },
             Setting::HueColorPicker { hue } => Self::HueColorPicker { hue },
+            Setting::ColorPicker { red, green, blue } => Self::ColorPicker {
+                color: [red, green, blue],
+                color_before_opening: [red, green, blue],
+                model: Box::new(ColorPickerState::new([red, green, blue])),
+            },
             Setting::Action => Self::Action,
             Setting::TimeOfDay {
                 minutes_after_midnight,
@@ -289,8 +305,44 @@ impl SettingVariantUiState {
             ) if minutes_after_midnight.0 == new_minutes_after_midnight => {
                 // Don't reset text inputs if the time hasn't changed
             }
+            (Self::ColorPicker { color, model, .. }, Setting::ColorPicker { red, green, blue })
+                if model.0.get_is_active() || *color == [red, green, blue] =>
+            {
+                // Don't reset the picker while it's open
+                *color = [red, green, blue];
+            }
             (this, setting) => *this = setting.into(),
         }
+    }
+}
+
+/// libcosmic's color picker state, which doesn't implement Debug
+pub struct ColorPickerState(widget::ColorPickerModel);
+
+impl ColorPickerState {
+    fn new([red, green, blue]: [u8; 3]) -> Self {
+        let color = cosmic::iced::Color::from_rgb8(red, green, blue);
+        Self(widget::ColorPickerModel::new(
+            fl!("hex"),
+            fl!("rgb"),
+            Some(color),
+            Some(color),
+        ))
+    }
+
+    fn applied_color(&self) -> Option<[u8; 3]> {
+        self.0.get_applied_color().map(|color| {
+            let [red, green, blue, _] = color.into_rgba8();
+            [red, green, blue]
+        })
+    }
+}
+
+impl std::fmt::Debug for ColorPickerState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ColorPickerState")
+            .field("is_active", &self.0.get_is_active())
+            .finish_non_exhaustive()
     }
 }
 
@@ -398,6 +450,7 @@ impl DeviceSettingsModel {
             legacy_equalizer_migration: None,
             quick_presets_model,
             key_binds: key_binds(),
+            open_color_picker: None,
         };
         let task = Task::batch([
             model.refresh(),
@@ -714,6 +767,32 @@ impl DeviceSettingsModel {
                 })
                 .into()
             }
+            SettingVariantUiState::ColorPicker { model, .. } => {
+                let button = labeled_setting_row(
+                    translated_name,
+                    model
+                        .0
+                        .picker_button(move |_| Message::ToggleColorPicker(setting_id), None)
+                        .width(48)
+                        .height(24),
+                );
+                if model.0.get_is_active() {
+                    SettingDisplayKind::Vec(vec![
+                        button,
+                        model
+                            .0
+                            .builder(Message::ColorPicker)
+                            .build(
+                                fl!("recent-colors"),
+                                fl!("copy-to-clipboard"),
+                                fl!("copied-to-clipboard"),
+                            )
+                            .into(),
+                    ])
+                } else {
+                    button.into()
+                }
+            }
             SettingVariantUiState::Action => controls::action(
                 translated_name,
                 Message::SetSetting(setting_id, true.into()),
@@ -765,6 +844,8 @@ impl DeviceSettingsModel {
                 quick_presets::Action::FocusTextInput(id) => Action::FocusTextInput(id),
             },
             Message::SetSetting(setting_id, value) => self.set_setting(setting_id, value),
+            Message::ToggleColorPicker(setting_id) => self.toggle_color_picker(setting_id),
+            Message::ColorPicker(update) => self.update_color_picker(update),
             Message::SetTimeTwelveHour(setting_id, new_hour_text) => {
                 let maybe_value = if new_hour_text.len() <= 2
                     && let Some(setting) = self.settings.get_mut(&setting_id)
@@ -1038,6 +1119,87 @@ impl DeviceSettingsModel {
                 throttle::Action::None => Action::None,
             },
             Message::Disconnect => Action::Disconnect,
+        }
+    }
+
+    fn toggle_color_picker(&mut self, setting_id: SettingId) -> Action {
+        // Close any other open picker first
+        if let Some(open) = self.open_color_picker.take()
+            && open != setting_id
+            && let Some(SettingVariantUiState::ColorPicker { model, .. }) = self
+                .settings
+                .get_mut(&open)
+                .map(|setting| &mut setting.variant_state)
+        {
+            let _ = model.0.update::<Message>(ColorPickerUpdate::Cancel);
+        }
+        if let Some(SettingVariantUiState::ColorPicker {
+            color,
+            color_before_opening,
+            model,
+        }) = self
+            .settings
+            .get_mut(&setting_id)
+            .map(|setting| &mut setting.variant_state)
+        {
+            let _ = model
+                .0
+                .update::<Message>(ColorPickerUpdate::ToggleColorPicker);
+            if model.0.get_is_active() {
+                *color_before_opening = *color;
+                self.open_color_picker = Some(setting_id);
+            }
+        }
+        Action::None
+    }
+
+    fn update_color_picker(&mut self, update: ColorPickerUpdate) -> Action {
+        let Some(setting_id) = self.open_color_picker else {
+            return Action::None;
+        };
+        let Some(SettingVariantUiState::ColorPicker {
+            color_before_opening,
+            model,
+            ..
+        }) = self
+            .settings
+            .get_mut(&setting_id)
+            .map(|setting| &mut setting.variant_state)
+        else {
+            self.open_color_picker = None;
+            return Action::None;
+        };
+        let color_before_opening = *color_before_opening;
+        let task = model.0.update::<Message>(update.clone());
+        let new_color = match update {
+            // Released a slider or the color area: apply it so the change can be seen, but keep the
+            // picker open (libcosmic closes it here).
+            ColorPickerUpdate::ActionFinished => {
+                let _ = model
+                    .0
+                    .update::<Message>(ColorPickerUpdate::ToggleColorPicker);
+                model.applied_color()
+            }
+            ColorPickerUpdate::AppliedColor => {
+                self.open_color_picker = None;
+                model.applied_color()
+            }
+            ColorPickerUpdate::Reset => model.applied_color(),
+            ColorPickerUpdate::Cancel => {
+                self.open_color_picker = None;
+                Some(color_before_opening)
+            }
+            _ => None,
+        };
+        match new_color {
+            Some(color) => {
+                let value = Cow::<str>::Owned(settings::color_to_hex(color)).into();
+                match self.set_setting(setting_id, value) {
+                    Action::Task(set_task) => Action::Task(Task::batch([task, set_task])),
+                    action => action,
+                }
+            }
+            None => Action::Task(task),
         }
     }
 
