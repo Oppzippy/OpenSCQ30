@@ -5,12 +5,20 @@ use uuid::uuid;
 use crate::{
     connection::RfcommServiceSelectionStrategy,
     devices::soundcore::{
-        a3134::{packets::inbound::A3134StateUpdatePacket, state::A3134State},
+        a3134::{
+            packets::{
+                inbound::{A3134StateUpdatePacket, ButtonLightPacket},
+                outbound::request_button_light,
+            },
+            state::A3134State,
+        },
         common::{
-            device::{SoundcoreDeviceConfig, fetch_state_from_state_update_packet},
+            device::SoundcoreDeviceConfig,
             macros::soundcore_device,
+            modules::auto_power_off::AutoPowerOffDuration,
             packet::{
                 self,
+                inbound::TryToPacket,
                 outbound::{RequestState, ToPacket},
             },
         },
@@ -25,23 +33,50 @@ mod structures;
 soundcore_device!(
     A3134State,
     async |packet_io| {
-        fetch_state_from_state_update_packet::<A3134State, A3134StateUpdatePacket>(packet_io).await
+        let state_update_packet: A3134StateUpdatePacket = packet_io
+            .send_with_response(&RequestState.to_packet())
+            .await?
+            .try_to_packet()?;
+        // Only checked on firmware 9.4.3, so don't fail to connect without it
+        let button_light: Option<ButtonLightPacket> = packet_io
+            .send_with_response(&request_button_light())
+            .await
+            .ok()
+            .and_then(|packet| packet.try_to_packet().ok());
+        Ok(A3134State::new(state_update_packet, button_light))
     },
     async |builder| {
         builder.module_collection().add_state_update();
         builder.a3134_equalizer().await;
         builder.a3134_bass_up();
         builder.a3134_lights();
+        let packet_io = builder.packet_io_controller().clone();
+        builder
+            .module_collection()
+            .add_a3134_button_light(packet_io.clone());
+        builder
+            .module_collection()
+            .add_a3134_volume(packet_io.clone());
+        builder.module_collection().add_a3134_play_pause(packet_io);
+        builder.a3134_auracast();
+        builder.voice_prompt();
+        builder.auto_power_off(AutoPowerOffDuration::five_ten_twenty_sixty());
         builder.single_battery(5);
         builder
             .module_collection()
             .add_a3134_serial_number_and_firmware_version();
     },
     {
-        HashMap::from([(
-            RequestState::COMMAND,
-            A3134StateUpdatePacket::default().to_packet(),
-        )])
+        HashMap::from([
+            (
+                RequestState::COMMAND,
+                A3134StateUpdatePacket::default().to_packet(),
+            ),
+            (
+                ButtonLightPacket::COMMAND,
+                ButtonLightPacket::default().to_packet(),
+            ),
+        ])
     },
     CONFIG,
 );
@@ -104,10 +139,16 @@ mod tests {
         TestSoundcoreDevice::new(
             super::device_registry,
             DeviceModel::SoundcoreA3134,
-            HashMap::from([(
-                packet::inbound::STATE_COMMAND,
-                packet::Inbound::new(packet::inbound::STATE_COMMAND, body),
-            )]),
+            HashMap::from([
+                (
+                    packet::inbound::STATE_COMMAND,
+                    packet::Inbound::new(packet::inbound::STATE_COMMAND, body),
+                ),
+                (
+                    ButtonLightPacket::COMMAND,
+                    packet::Inbound::new(ButtonLightPacket::COMMAND, vec![100]),
+                ),
+            ]),
             CONFIG,
         )
         .await
@@ -142,7 +183,51 @@ mod tests {
             (SettingId::LightsEnabled, true.into()),
             (SettingId::LightsBrightness, 33.into()),
             (SettingId::LightsMode, Cow::from("Energy").into()),
+            (SettingId::Volume, 3.into()),
+            (SettingId::VoicePrompt, true.into()),
+            (SettingId::AutoPowerOff, Cow::from("20m").into()),
+            (SettingId::ButtonLight, true.into()),
+            (SettingId::Auracast, false.into()),
         ]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auracast_is_read_with_and_without_extra_trailing_bytes() {
+        for (mut body, index) in [
+            (state_update_body(), 151),
+            (state_update_body_firmware_9(), 151),
+        ] {
+            body[index] = 1;
+            let device = test_device_with_state(body).await;
+            device.assert_setting_values([(SettingId::Auracast, true.into())]);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn controls_send_same_commands_as_official_app() {
+        let mut device = test_device_with_state(state_update_body_firmware_9()).await;
+        for (setting_id, value, command, body) in [
+            (SettingId::Volume, Value::I32(16), [0x01, 0x88], vec![16]),
+            (
+                SettingId::AutoPowerOff,
+                Cow::from("60m").into(),
+                [0x01, 0x86],
+                vec![1, 3],
+            ),
+            (SettingId::VoicePrompt, false.into(), [0x01, 0x90], vec![0]),
+            (SettingId::ButtonLight, false.into(), [0x10, 0x92], vec![0]),
+            (SettingId::ButtonLight, true.into(), [0x10, 0x92], vec![100]),
+            (SettingId::Auracast, true.into(), [0x10, 0x71], vec![1]),
+            (SettingId::PlayPause, true.into(), [0x01, 0x91], vec![0]),
+            (SettingId::PlayPause, true.into(), [0x01, 0x91], vec![0]),
+        ] {
+            device
+                .assert_set_settings_response(
+                    vec![(setting_id, value)],
+                    vec![packet::Outbound::new(packet::Command(command), body)],
+                )
+                .await;
+        }
     }
 
     #[tokio::test(start_paused = true)]

@@ -267,6 +267,9 @@ pub enum SettingId {
     Alarm5SnoozeDuration,
     HeyAnkaWakeWord,
     BassUp,
+    ButtonLight,
+    Auracast,
+    PlayPause,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

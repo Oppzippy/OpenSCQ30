@@ -1,11 +1,29 @@
 use crate::devices::soundcore::{
     a3134::structures::{
-        self, A3134EqualizerConfiguration, EqualizerBandTuning, Lights, LightsBrightness,
+        self, A3134EqualizerConfiguration, ButtonLight, EqualizerBandTuning, Lights,
+        LightsBrightness, Volume,
     },
     common::packet::{self, Command},
 };
 
 pub const SET_BASS_UP_COMMAND: Command = Command([0x02, 0x84]);
+pub const SET_AURACAST_COMMAND: Command = Command([0x10, 0x71]);
+
+pub fn set_volume(volume: Volume) -> packet::Outbound {
+    packet::Outbound::new(Command([0x01, 0x88]), vec![volume.0])
+}
+
+pub fn play_pause() -> packet::Outbound {
+    packet::Outbound::new(Command([0x01, 0x91]), vec![0])
+}
+
+pub fn request_button_light() -> packet::Outbound {
+    packet::Outbound::new(super::inbound::ButtonLightPacket::COMMAND, Vec::new())
+}
+
+pub fn set_button_light(button_light: ButtonLight) -> packet::Outbound {
+    packet::Outbound::new(Command([0x10, 0x92]), vec![button_light.brightness()])
+}
 
 /// Bit mask of the bands that follow, all 9 here.
 const ALL_BANDS_MASK: [u8; 2] = [0x01, 0xff];

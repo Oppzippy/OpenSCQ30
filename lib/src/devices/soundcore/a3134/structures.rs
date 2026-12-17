@@ -21,6 +21,28 @@ use crate::{
 };
 
 common::structures::flag!(BassUp);
+common::structures::flag!(Auracast);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Volume(pub u8);
+
+impl Volume {
+    pub const MAX: u8 = 31;
+}
+
+/// The official app only uses brightness 0 and 100
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct ButtonLight(pub bool);
+
+impl ButtonLight {
+    pub fn brightness(self) -> u8 {
+        if self.0 { 100 } else { 0 }
+    }
+}
+
+/// Set when play/pause is pressed, and cleared once the command is sent
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct PlayPausePending(pub bool);
 
 /// Either xx.xx (seen: 03.12) or x.x.x (seen: 9.4.3) depending on the firmware. 5 bytes in both cases.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

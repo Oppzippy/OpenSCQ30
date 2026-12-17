@@ -5,15 +5,20 @@ use crate::{
     devices::soundcore::{
         a3134::{
             self,
-            structures::{A3134EqualizerConfiguration, BassUp, EqualizerBandTuning, Lights},
+            structures::{
+                A3134EqualizerConfiguration, Auracast, BassUp, EqualizerBandTuning, Lights,
+            },
         },
         common::{device::SoundcoreDeviceBuilder, modules::flag::FlagConfiguration},
     },
 };
 
+mod button_light;
 mod equalizer;
 mod lights;
+mod play_pause;
 mod serial_number_and_firmware_version;
+mod volume;
 
 impl<StateType> SoundcoreDeviceBuilder<StateType>
 where
@@ -55,6 +60,25 @@ where
                 category_id: CategoryId::Miscellaneous,
                 setting_id: SettingId::BassUp,
                 set_command: a3134::packets::outbound::SET_BASS_UP_COMMAND,
+                update_command: None,
+                is_inverted: false,
+            },
+        );
+    }
+}
+
+impl<StateType> SoundcoreDeviceBuilder<StateType>
+where
+    StateType: Has<Auracast> + Clone + Send + Sync + 'static,
+{
+    pub fn a3134_auracast(&mut self) {
+        let packet_io = self.packet_io_controller().clone();
+        self.module_collection().add_flag::<Auracast>(
+            packet_io,
+            FlagConfiguration {
+                category_id: CategoryId::Miscellaneous,
+                setting_id: SettingId::Auracast,
+                set_command: a3134::packets::outbound::SET_AURACAST_COMMAND,
                 update_command: None,
                 is_inverted: false,
             },
