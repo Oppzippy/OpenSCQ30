@@ -121,8 +121,8 @@ impl FromPacketBody for A3951StateUpdatePacket {
                     touch_tone,
                     hear_id_eq_preset,
                     supports_new_battery: new_battery.is_some(),
-                    left_new_battery: new_battery.as_ref().map(|b| b.0).unwrap_or_default(),
-                    right_new_battery: new_battery.as_ref().map(|b| b.1).unwrap_or_default(),
+                    left_new_battery: new_battery.as_ref().map_or_default(|b| b.0),
+                    right_new_battery: new_battery.as_ref().map_or_default(|b| b.1),
                 },
             ))
         })

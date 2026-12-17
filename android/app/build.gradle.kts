@@ -45,6 +45,7 @@ android {
     }
     namespace = "com.oppzippy.openscq30"
     compileSdk = 37
+    compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
@@ -191,7 +192,7 @@ dependencies {
 
     // For instrumentation tests
     androidTestImplementation(libs.dagger.hilt.android.testing)
-    kspTest(libs.dagger.hilt.android.compiler)
+    kspAndroidTest(libs.dagger.hilt.android.compiler)
 
     // For local unit tests
     testImplementation(libs.dagger.hilt.android.testing)

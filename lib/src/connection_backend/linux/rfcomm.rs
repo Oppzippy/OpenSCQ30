@@ -18,11 +18,7 @@ use macaddr::MacAddr6;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     select,
-    sync::{
-        Mutex,
-        mpsc::{self},
-        watch,
-    },
+    sync::{Mutex, mpsc, watch},
 };
 use tracing::{Instrument, debug, debug_span, instrument, trace, trace_span, warn};
 
@@ -143,10 +139,16 @@ impl RfcommBackend for BluerRfcommBackend {
         service_selection_strategy: RfcommServiceSelectionStrategy,
     ) -> connection::Result<Arc<dyn RfcommConnection + Send + Sync>> {
         let device = self.device(mac_address).await?;
-        debug!("connecting to device");
-        if let Err(err) = device.connect().await {
-            // Connect can fail with br-connection-busy even when already connected
-            debug!("connect failed, continuing anyway: {err:?}");
+        // If connect is called on a connected device that hasn't had BREDR services resolved,
+        // it will resolve the services. If connect is called when services have been resolved,
+        // it will attempt to connect over BLE, which isn't what we want.
+        if device.is_connected().await? && device.is_services_resolved().await? {
+            debug!("already connected to device, continuing");
+        } else {
+            debug!("connecting to device");
+            if let Err(err) = device.connect().await {
+                debug!("connect failed, continuing anyway: {err:?}");
+            }
         };
         let uuid = match service_selection_strategy {
             RfcommServiceSelectionStrategy::Constant(uuid) => uuid,
