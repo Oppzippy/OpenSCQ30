@@ -1,6 +1,8 @@
+use std::fmt::Display;
+
 use nom::{
     IResult, Parser,
-    combinator::{map, verify},
+    combinator::{map, map_opt, verify},
     error::{ContextError, ParseError, context},
     multi::{count, length_count},
     number::complete::le_u8,
@@ -12,7 +14,7 @@ use crate::{
         self,
         macros::sound_mode_enum,
         modules::equalizer::EqualizerPreset,
-        packet::parsing::take_bool,
+        packet::parsing::{take_bool, take_str},
         structures::{EqualizerConfiguration, VolumeAdjustments},
     },
     i18n::fl,
@@ -20,17 +22,90 @@ use crate::{
 
 common::structures::flag!(BassUp);
 
+/// Either xx.xx (seen: 03.12) or x.x.x (seen: 9.4.3) depending on the firmware. 5 bytes in both cases.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct A3134FirmwareVersion(String);
+
+impl Default for A3134FirmwareVersion {
+    fn default() -> Self {
+        Self("00.00".into())
+    }
+}
+
+impl A3134FirmwareVersion {
+    pub fn take<'a, E: ParseError<&'a [u8]> + ContextError<&'a [u8]>>(
+        input: &'a [u8],
+    ) -> IResult<&'a [u8], Self, E> {
+        context(
+            "firmware version",
+            map_opt(take_str(5usize), |text| {
+                let is_valid = matches!(
+                    text.as_bytes(),
+                    [b'0'..=b'9', b'0'..=b'9', b'.', b'0'..=b'9', b'0'..=b'9']
+                        | [b'0'..=b'9', b'.', b'0'..=b'9', b'.', b'0'..=b'9']
+                );
+                is_valid.then(|| Self(text.to_owned()))
+            }),
+        )
+        .parse_complete(input)
+    }
+
+    pub fn bytes(&self) -> impl Iterator<Item = u8> {
+        self.0.bytes()
+    }
+}
+
+impl Display for A3134FirmwareVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 pub type A3134EqualizerConfiguration = EqualizerConfiguration<1, 9, -60, 60, 1>;
 pub type A3134EqualizerPreset = EqualizerPreset<9, -60, 60, 1>;
 
 pub const CUSTOM_EQUALIZER_PRESET_ID: u8 = 0xfe;
 
 const GAIN_OFFSET: i16 = 120;
-/// The official app sends these for custom profiles.
-const BAND_FREQUENCY_STEPS: [u8; 9] = [7, 7, 7, 7, 7, 7, 7, 6, 1];
-const BAND_UNKNOWN: u8 = 10;
+/// The official app raises the first band of presets, but not of custom profiles, while BassUp is on.
+const BASS_UP_PRESET_GAIN: i16 = 50;
 
-/// Curves as the official app sends them.
+/// Frequency step and an unknown byte for each band. These differ between speakers, and the official app
+/// sends back what the speaker reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EqualizerBandTuning([[u8; 2]; 9]);
+
+impl Default for EqualizerBandTuning {
+    fn default() -> Self {
+        Self([7, 7, 7, 7, 7, 7, 7, 6, 1].map(|frequency_step| [frequency_step, 10]))
+    }
+}
+
+impl EqualizerBandTuning {
+    /// Same steps as the Motion X600, see a3130.toml in soundcore-device-faker. Checked against the
+    /// official app for steps 7, 7, 7, 7, 7, 7, 7, 6, 1 and for all 0.
+    const BAND_HZ: [&[u16]; 9] = [
+        &[48, 51, 55, 59, 63, 68, 72, 80, 83, 89],
+        &[95, 102, 109, 117, 125, 134, 144, 150, 165, 177],
+        &[190, 203, 218, 233, 250, 268, 287, 300, 330, 353],
+        &[379, 406, 435, 467, 500, 536, 574, 600, 659, 706],
+        &[759, 813, 871, 933, 1000, 1070, 1100, 1200, 1300, 1400],
+        &[1500, 1600, 1750, 1860, 2000, 2150, 2300, 2500, 2600, 2800],
+        &[3000, 3200, 3500, 3700, 4000, 4300, 4600, 5000, 5300, 5600],
+        &[6000, 6500, 7000, 7500, 8000, 8500, 9000, 9800, 10500, 11300],
+        &[12100, 13000, 14000, 15000, 16000, 17100, 18300, 20000],
+    ];
+
+    pub fn band_hz(&self) -> [u16; 9] {
+        std::array::from_fn(|band| {
+            let steps = Self::BAND_HZ[band];
+            let step = usize::from(self.0[band][0]);
+            steps.get(step).copied().unwrap_or(steps[0])
+        })
+    }
+}
+
+/// Curves as the official app sends them while BassUp is off.
 pub fn equalizer_presets() -> [A3134EqualizerPreset; 4] {
     [
         EqualizerPreset {
@@ -72,35 +147,52 @@ pub fn effective_equalizer_configuration(
         })
 }
 
-pub fn take_equalizer_configuration<'a, E: ParseError<&'a [u8]> + ContextError<&'a [u8]>>(
-    input: &'a [u8],
-) -> IResult<&'a [u8], A3134EqualizerConfiguration, E> {
-    context(
-        "equalizer configuration",
-        map((le_u8, count(take_band_gain, 9)), |(preset_id, gains)| {
+pub fn with_bass_up_gain(
+    equalizer_configuration: &A3134EqualizerConfiguration,
+    bass_up: BassUp,
+) -> A3134EqualizerConfiguration {
+    let preset_id = equalizer_configuration.preset_id();
+    match equalizer_configuration.volume_adjustments_channel_1() {
+        Some(volume_adjustments)
+            if bass_up.0 && preset_id != u16::from(CUSTOM_EQUALIZER_PRESET_ID) =>
+        {
+            let mut gains = *volume_adjustments.adjustments();
+            gains[0] += BASS_UP_PRESET_GAIN;
             EqualizerConfiguration::new_all_bands_present(
-                preset_id.into(),
-                [VolumeAdjustments::new(
-                    gains.try_into().expect("count guarantees 9 bands"),
-                )],
+                preset_id,
+                [VolumeAdjustments::new(gains)],
             )
-        }),
-    )
-    .parse_complete(input)
+        }
+        _ => *equalizer_configuration,
+    }
 }
 
-fn take_band_gain<'a, E: ParseError<&'a [u8]> + ContextError<&'a [u8]>>(
+pub fn take_equalizer_configuration<'a, E: ParseError<&'a [u8]> + ContextError<&'a [u8]>>(
     input: &'a [u8],
-) -> IResult<&'a [u8], i16, E> {
-    map(
-        (le_u8, le_u8, le_u8),
-        |(gain, _frequency_step, _unknown)| i16::from(gain) - GAIN_OFFSET,
+) -> IResult<&'a [u8], (A3134EqualizerConfiguration, EqualizerBandTuning), E> {
+    context(
+        "equalizer configuration",
+        map(
+            (le_u8, count((le_u8, le_u8, le_u8), 9)),
+            |(preset_id, bands)| {
+                let gains = std::array::from_fn(|band| i16::from(bands[band].0) - GAIN_OFFSET);
+                let tuning = std::array::from_fn(|band| [bands[band].1, bands[band].2]);
+                (
+                    EqualizerConfiguration::new_all_bands_present(
+                        preset_id.into(),
+                        [VolumeAdjustments::new(gains)],
+                    ),
+                    EqualizerBandTuning(tuning),
+                )
+            },
+        ),
     )
     .parse_complete(input)
 }
 
 pub fn equalizer_band_bytes(
     equalizer_configuration: &A3134EqualizerConfiguration,
+    tuning: EqualizerBandTuning,
 ) -> impl Iterator<Item = u8> {
     let gains = *equalizer_configuration
         .volume_adjustments_channel_1()
@@ -109,12 +201,12 @@ pub fn equalizer_band_bytes(
         .adjustments();
     gains
         .into_iter()
-        .zip(BAND_FREQUENCY_STEPS)
-        .flat_map(|(gain, frequency_step)| {
+        .zip(tuning.0)
+        .flat_map(|(gain, [frequency_step, unknown])| {
             [
                 u8::try_from(gain + GAIN_OFFSET).expect("gain is clamped to -60..=60"),
                 frequency_step,
-                BAND_UNKNOWN,
+                unknown,
             ]
         })
 }

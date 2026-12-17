@@ -1,5 +1,7 @@
 use crate::devices::soundcore::{
-    a3134::structures::{self, A3134EqualizerConfiguration, Lights, LightsBrightness},
+    a3134::structures::{
+        self, A3134EqualizerConfiguration, EqualizerBandTuning, Lights, LightsBrightness,
+    },
     common::packet::{self, Command},
 };
 
@@ -8,13 +10,19 @@ pub const SET_BASS_UP_COMMAND: Command = Command([0x02, 0x84]);
 /// Bit mask of the bands that follow, all 9 here.
 const ALL_BANDS_MASK: [u8; 2] = [0x01, 0xff];
 
-pub fn set_equalizer(equalizer_configuration: &A3134EqualizerConfiguration) -> packet::Outbound {
+pub fn set_equalizer(
+    equalizer_configuration: &A3134EqualizerConfiguration,
+    tuning: EqualizerBandTuning,
+) -> packet::Outbound {
     packet::Outbound::new(
         Command([0x02, 0x88]),
         [equalizer_configuration.preset_id() as u8]
             .into_iter()
             .chain(ALL_BANDS_MASK)
-            .chain(structures::equalizer_band_bytes(equalizer_configuration))
+            .chain(structures::equalizer_band_bytes(
+                equalizer_configuration,
+                tuning,
+            ))
             .collect(),
     )
 }

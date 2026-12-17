@@ -8,22 +8,26 @@ use nom::{
 use crate::devices::soundcore::{
     a3134::{
         state::A3134State,
-        structures::{self, A3134EqualizerConfiguration, BassUp, Lights},
+        structures::{
+            self, A3134EqualizerConfiguration, A3134FirmwareVersion, BassUp, EqualizerBandTuning,
+            Lights,
+        },
     },
     common::{
         macros::state_update_packet_module,
         packet::{self, Command, inbound::FromPacketBody, outbound::ToPacket},
-        structures::{FirmwareVersion, SerialNumber, SingleBattery},
+        structures::{SerialNumber, SingleBattery},
     },
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct A3134StateUpdatePacket {
     pub battery: SingleBattery,
-    pub firmware_version: FirmwareVersion,
+    pub firmware_version: A3134FirmwareVersion,
     pub serial_number: SerialNumber,
     pub bass_up: BassUp,
     pub equalizer_configuration: A3134EqualizerConfiguration,
+    pub equalizer_band_tuning: EqualizerBandTuning,
     pub lights: Lights,
 }
 
@@ -40,7 +44,7 @@ impl FromPacketBody for A3134StateUpdatePacket {
                     take(1usize), // unknown
                     SingleBattery::take,
                     take(4usize), // unknown
-                    FirmwareVersion::take,
+                    A3134FirmwareVersion::take,
                     SerialNumber::take,
                     BassUp::take,
                     take(4usize), // unknown
@@ -56,7 +60,7 @@ impl FromPacketBody for A3134StateUpdatePacket {
                     serial_number,
                     bass_up,
                     _unknown3,
-                    equalizer_configuration,
+                    (equalizer_configuration, equalizer_band_tuning),
                     _unknown4,
                     lights,
                 )| Self {
@@ -65,6 +69,7 @@ impl FromPacketBody for A3134StateUpdatePacket {
                     serial_number,
                     bass_up,
                     equalizer_configuration,
+                    equalizer_band_tuning,
                     lights,
                 },
             ),
@@ -92,6 +97,7 @@ impl ToPacket for A3134StateUpdatePacket {
             .chain([self.equalizer_configuration.preset_id() as u8])
             .chain(structures::equalizer_band_bytes(
                 &self.equalizer_configuration,
+                self.equalizer_band_tuning,
             ))
             .chain([0, 0, 0, 86]) // unknown
             .chain(self.lights.bytes())
