@@ -515,6 +515,16 @@ private fun ShowSetting(context: Context, settingId: String, setting: Setting, i
             }
         }
 
+        is Setting.ColorPicker -> {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(translateSettingId(settingId), style = defaultTextStyle())
+                Spacer(GlanceModifier.defaultWeight())
+                Spacer(
+                    GlanceModifier.background(Color(setting.red, setting.green, setting.blue)).size(16.dp),
+                )
+            }
+        }
+
         is Setting.TimeOfDay -> {
             Row(GlanceModifier.fillMaxWidth()) {
                 Text(translateSettingId(settingId), style = defaultTextStyle())

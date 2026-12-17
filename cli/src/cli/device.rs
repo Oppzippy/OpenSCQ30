@@ -171,6 +171,7 @@ enum JsonSetting {
     MultiSelectWithRemove { setting: settings::Select },
     Equalizer { setting: settings::Equalizer },
     HueColorPicker { hue: f32 },
+    ColorPicker { color: String },
     Information,
     ImportString,
     Action,
@@ -196,6 +197,9 @@ impl From<settings::Setting> for JsonSetting {
             }
             settings::Setting::Equalizer { setting, .. } => Self::Equalizer { setting },
             settings::Setting::HueColorPicker { hue } => Self::HueColorPicker { hue },
+            settings::Setting::ColorPicker { red, green, blue } => Self::ColorPicker {
+                color: settings::color_to_hex([red, green, blue]),
+            },
             settings::Setting::Information { .. } => Self::Information,
             settings::Setting::ImportString { .. } => Self::ImportString,
             settings::Setting::Action => Self::Action,

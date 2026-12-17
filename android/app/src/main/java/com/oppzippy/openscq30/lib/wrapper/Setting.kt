@@ -75,6 +75,12 @@ sealed class Setting {
     }
 
     @Serializable
+    @SerialName("colorPicker")
+    data class ColorPicker(val red: Int, val green: Int, val blue: Int) : Setting() {
+        override fun toValue(): Value = "#%02x%02x%02x".format(red, green, blue).toValue()
+    }
+
+    @Serializable
     @SerialName("information")
     data class InformationSetting(val value: String, val translatedValue: String) : Setting() {
         override fun toValue() = value.toValue()

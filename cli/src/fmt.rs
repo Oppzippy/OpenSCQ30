@@ -42,6 +42,7 @@ impl std::fmt::Display for CustomDisplaySetting {
                 setting.band_hz, setting.min, setting.max, setting.fraction_digits,
             ),
             Setting::HueColorPicker { .. } => write!(f, "hue color picker"),
+            Setting::ColorPicker { .. } => write!(f, "color picker (#rrggbb)"),
             Setting::Information { .. } => write!(f, "information (read only)"),
             Setting::ImportString { .. } => write!(f, "import string"),
             Setting::Action => write!(f, "action"),

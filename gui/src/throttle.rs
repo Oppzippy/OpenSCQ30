@@ -78,6 +78,7 @@ impl Throttle {
                     *hue = v.try_as_f32().unwrap();
                 }
             }
+            Setting::ColorPicker { .. } => (),
             Setting::Action => (),
             Setting::TimeOfDay {
                 minutes_after_midnight,

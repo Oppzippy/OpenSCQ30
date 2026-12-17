@@ -255,6 +255,11 @@ where
         &self.packet_io_controller
     }
 
+    /// The state as fetched when connecting
+    pub fn initial_state(&self) -> StateType {
+        self.state_sender.borrow().clone()
+    }
+
     pub fn database(&self) -> Arc<OpenSCQ30Database> {
         self.database.clone()
     }
