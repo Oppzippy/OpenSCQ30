@@ -1,4 +1,5 @@
 mod equalizer;
+mod find_earbuds;
 mod sound_modes;
 mod spatial_audio;
 
@@ -29,5 +30,10 @@ impl SoundcoreDeviceBuilder<D1202State> {
 
     pub fn d1202_spatial_audio(&mut self) {
         self.module_collection().add_d1202_spatial_audio();
+    }
+
+    pub fn d1202_find_earbuds(&mut self) {
+        let packet_io = self.packet_io_controller().clone();
+        self.module_collection().add_d1202_find_earbuds(packet_io);
     }
 }

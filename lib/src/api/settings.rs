@@ -266,6 +266,10 @@ pub enum SettingId {
     #[translate("alarm-n-snooze-duration-minutes", number = 5)]
     Alarm5SnoozeDuration,
     HeyAnkaWakeWord,
+    FindLeftEarbud,
+    FindRightEarbud,
+    FindBothEarbuds,
+    StopFindingEarbuds,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

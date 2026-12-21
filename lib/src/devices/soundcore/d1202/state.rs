@@ -37,6 +37,7 @@ pub struct D1202State {
     gender: Gender,
     age_range: AgeRange,
     button_reset_pending: ResetButtonConfigurationPending,
+    find_earbuds_pending: d1202::structures::FindEarbudsPending,
 }
 
 impl D1202State {
@@ -67,6 +68,7 @@ impl D1202State {
             gender: Gender::default(),
             age_range: AgeRange::default(),
             button_reset_pending: ResetButtonConfigurationPending::default(),
+            find_earbuds_pending: d1202::structures::FindEarbudsPending::default(),
         }
     }
 }
