@@ -64,6 +64,11 @@ soundcore_device!(
         builder.dual_connections();
 
         builder.d1202_spatial_audio();
+
+        // P31i and R60i NC share this device definition (different regional
+        // names and device ids), so both get the find-earbuds actions.
+        builder.d1202_find_earbuds();
+
         builder.ldac();
         builder.auto_power_off(
             common::modules::auto_power_off::AutoPowerOffDuration::ten_twenty_thirty_sixty(),
@@ -160,7 +165,7 @@ mod tests {
             device::{SoundcoreDeviceConfig, test_utils::TestSoundcoreDevice},
             packet,
         },
-        settings::{SettingId, Value},
+        settings::{Setting, SettingId, Value},
     };
 
     #[tokio::test(start_paused = true)]
@@ -363,5 +368,65 @@ mod tests {
                 )],
             )
             .await;
+    }
+
+    const STATE_UPDATE: &[u8] = &[
+        1, 1, 9, 9, 0, 0, 48, 49, 46, 56, 51, 48, 49, 46, 56, 51, 49, 50, 48, 50, 51, 52, 48, 57,
+        67, 57, 66, 52, 48, 51, 67, 69, 48, 49, 46, 56, 51, 3, 0, 0, 120, 120, 120, 120, 120, 120,
+        120, 120, 120, 120, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 120, 120, 120,
+        120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 0, 0,
+        0, 0, 2, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120,
+        120, 120, 120, 120, 0, 0, 10, 0xff, 0xff, 0x63, 0x66, 0xff, 0xff, 0x44, 0x44, 51, 0, 0x50,
+        0, 2, 0, 0, 0, 0, 50, 1, 1, 0, 1, 1, 2, 0, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255,
+        255, 255, 255,
+    ];
+
+    async fn test_device(device_model: DeviceModel) -> TestSoundcoreDevice {
+        TestSoundcoreDevice::new(
+            super::device_registry,
+            device_model,
+            HashMap::from([(
+                packet::Command([1, 1]),
+                packet::Inbound::new(packet::Command([1, 1]), STATE_UPDATE.to_vec()),
+            )]),
+            SoundcoreDeviceConfig::default(),
+        )
+        .await
+    }
+
+    const FIND_EARBUDS_SETTINGS: [SettingId; 4] = [
+        SettingId::FindLeftEarbud,
+        SettingId::FindRightEarbud,
+        SettingId::FindBothEarbuds,
+        SettingId::StopFindingEarbuds,
+    ];
+
+    #[tokio::test(start_paused = true)]
+    async fn find_earbuds_available_on_d1202_family() {
+        for device_model in [DeviceModel::SoundcoreD1202, DeviceModel::SoundcoreD1202C] {
+            let device = test_device(device_model).await;
+            for setting_id in FIND_EARBUDS_SETTINGS {
+                assert_eq!(device.inner().setting(&setting_id), Some(Setting::Action));
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn find_earbuds_actions_send_expected_packets() {
+        let cases = [
+            (SettingId::FindLeftEarbud, vec![1, 0, 0]),
+            (SettingId::FindRightEarbud, vec![0, 1, 0]),
+            (SettingId::FindBothEarbuds, vec![1, 1, 0]),
+            (SettingId::StopFindingEarbuds, vec![0, 0, 0]),
+        ];
+        for (setting_id, body) in cases {
+            let mut device = test_device(DeviceModel::SoundcoreD1202C).await;
+            device
+                .assert_set_settings_response(
+                    vec![(setting_id, true.into())],
+                    vec![packet::Outbound::new(packet::Command([0x10, 0x89]), body)],
+                )
+                .await;
+        }
     }
 }

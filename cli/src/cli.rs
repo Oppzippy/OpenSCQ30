@@ -84,6 +84,9 @@ Here is example output with the --json flag:
         .subcommand(
             Command::new("device")
                 .about("Device settings")
+                .after_help(
+r#"WARNING: The Soundcore P31i / R60i NC's find-earbuds actions (findLeftEarbud, findRightEarbud, findBothEarbuds) make a loud beep inside the ear. Remove the earbuds from your ear before testing them. Use stopFindingEarbuds to silence them."#
+                )
                 .arg(mac_address_arg.to_owned())
                 .subcommand_required(true)
                 .subcommand(
