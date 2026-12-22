@@ -37,6 +37,7 @@ soundcore_device!(
 
         // misc
         builder.d1303_auto_stop_timer();
+        builder.d1303_auto_switch_once_asleep();
 
         // misc: prompts
         builder.d1303_incoming_calls_during_bluetooth_mode();
@@ -110,6 +111,7 @@ mod tests {
             (SettingId::BatteryLevelRight, "100/100".into()),
             (SettingId::AutoStopTimer, false.into()),
             (SettingId::AutoStopTimerDuration, 20.into()),
+            (SettingId::AutoSwitchOnceAsleep, "PlayLocalAudio".into()),
             (SettingId::ButtonsEnabled, true.into()),
             (SettingId::LeftDoublePress, Some("ChangeMode").into()),
             (SettingId::RightDoublePress, Some("NoiseCanceling").into()),
@@ -206,6 +208,46 @@ mod tests {
                 )],
             )
             .await;
+    }
+
+    /// The app sent 2 for keep playing, 1 for local audio and 0 for stop. On the Sleep A30, 0 would
+    /// keep playing.
+    #[tokio::test(start_paused = true)]
+    async fn auto_switch_once_asleep_sends_the_same_packets_as_the_app() {
+        let mut device = test_device().await;
+        for (value, byte) in [("KeepAudio", 2), ("PlayLocalAudio", 1), ("PauseAudio", 0)] {
+            device
+                .assert_set_settings_response(
+                    vec![(SettingId::AutoSwitchOnceAsleep, value.into())],
+                    vec![packet::Outbound::new(
+                        packet::Command([0x15, 0x8f]),
+                        vec![byte],
+                    )],
+                )
+                .await;
+        }
+    }
+
+    #[test]
+    fn parses_auto_switch_once_asleep() {
+        use crate::devices::soundcore::common::packet::inbound::FromPacketBody;
+        use nom_language::error::VerboseError;
+        use structures::AutoSwitchOnceAsleep;
+
+        let tag_index = STATE_UPDATE_BODY
+            .windows(5)
+            .position(|bytes| bytes == [33, 1, 1, 36, 3])
+            .expect("the packet contains tag 0x21");
+        for (byte, expected) in [
+            (0, AutoSwitchOnceAsleep::PauseAudio),
+            (1, AutoSwitchOnceAsleep::PlayLocalAudio),
+            (2, AutoSwitchOnceAsleep::KeepAudio),
+        ] {
+            let mut body = STATE_UPDATE_BODY.to_vec();
+            body[tag_index + 2] = byte;
+            let (_, packet) = D1303StateUpdatePacket::take::<VerboseError<_>>(&body).unwrap();
+            assert_eq!(expected, packet.auto_switch_once_asleep);
+        }
     }
 
     #[test]

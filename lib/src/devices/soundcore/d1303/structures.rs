@@ -4,8 +4,9 @@ use nom::{
     IResult, Parser,
     combinator::map,
     error::{ContextError, ParseError, context},
-    number::complete::{le_i16, le_i32},
+    number::complete::{le_i16, le_i32, le_u8},
 };
+use strum::{EnumIter, EnumString, FromRepr, IntoStaticStr, VariantArray};
 
 use crate::devices::soundcore::common::{packet::parsing::take_bool, structures::flag};
 
@@ -14,6 +15,54 @@ flag!(ListeningModePrompt);
 flag!(NoiseCancelingPrompt);
 flag!(IncomingCallsDuringBluetoothMode);
 flag!(TapControlsDisabled);
+
+/// What the earbuds do with audio once they detect you are asleep.
+///
+/// The official app offers the same three choices for the Sleep A30, but there they are split
+/// into an enable flag and an action. Here a single value holds all three, and 0 means pause
+/// rather than off.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    EnumIter,
+    EnumString,
+    FromRepr,
+    IntoStaticStr,
+    VariantArray,
+    openscq30_i18n_macros::Translate,
+)]
+// Named like the Sleep A30's values, so that both devices accept the same ones.
+#[allow(clippy::enum_variant_names)]
+#[repr(u8)]
+pub enum AutoSwitchOnceAsleep {
+    PauseAudio = 0,
+    // The Sleep A30's label adds that noise canceling is turned off, which the app does not say
+    // for this device.
+    #[translate("play-local-audio-once-asleep")]
+    PlayLocalAudio = 1,
+    #[default]
+    KeepAudio = 2,
+}
+
+impl AutoSwitchOnceAsleep {
+    pub fn take<'a, E: ParseError<&'a [u8]> + ContextError<&'a [u8]>>(
+        input: &'a [u8],
+    ) -> IResult<&'a [u8], Self, E> {
+        context(
+            "auto switch once asleep",
+            map(le_u8, |value| Self::from_repr(value).unwrap_or_default()),
+        )
+        .parse_complete(input)
+    }
+
+    pub fn bytes(&self) -> [u8; 1] {
+        [*self as u8]
+    }
+}
 
 /// Like the Sleep A30's auto stop timer, but without the byte between the duration and the time
 /// left.

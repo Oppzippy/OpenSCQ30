@@ -28,6 +28,7 @@ pub struct D1303State {
     incoming_calls_during_bluetooth_mode: d1303::structures::IncomingCallsDuringBluetoothMode,
     tap_controls_disabled: d1303::structures::TapControlsDisabled,
     auto_stop_timer: d1303::structures::AutoStopTimer,
+    auto_switch_once_asleep: d1303::structures::AutoSwitchOnceAsleep,
     button_reset_pending: ResetButtonConfigurationPending,
 }
 
@@ -46,6 +47,7 @@ impl D1303State {
             incoming_calls_during_bluetooth_mode,
             tap_controls_disabled,
             auto_stop_timer,
+            auto_switch_once_asleep,
         } = packet;
         Self {
             tws_status,
@@ -60,6 +62,7 @@ impl D1303State {
             incoming_calls_during_bluetooth_mode,
             tap_controls_disabled,
             auto_stop_timer,
+            auto_switch_once_asleep,
             button_reset_pending: ResetButtonConfigurationPending::default(),
         }
     }

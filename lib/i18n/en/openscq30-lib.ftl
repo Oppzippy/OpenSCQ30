@@ -307,6 +307,7 @@ auto-switch-once-asleep = Auto-Switch Once Asleep
 keep-audio = Keep Audio
 pause-audio = Pause Audio
 play-local-audio = Play Local Audio, ANC Off
+play-local-audio-once-asleep = Play Local Audio
 
 alarms = Alarms
 

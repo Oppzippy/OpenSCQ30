@@ -1,4 +1,7 @@
-use crate::devices::soundcore::{common::packet, d1303::structures::AutoStopTimer};
+use crate::devices::soundcore::{
+    common::packet,
+    d1303::structures::{AutoStopTimer, AutoSwitchOnceAsleep},
+};
 
 /// Same command as on the Sleep A30, but the body is only enabled and duration.
 pub fn set_auto_stop_timer(auto_stop_timer: &AutoStopTimer) -> packet::Outbound {
@@ -9,6 +12,12 @@ pub fn set_auto_stop_timer(auto_stop_timer: &AutoStopTimer) -> packet::Outbound 
             .chain(auto_stop_timer.duration_in_minutes.to_le_bytes())
             .collect(),
     )
+}
+
+/// Same command as on the Sleep A30, but the values mean something different and there is no
+/// separate command for the action (see [`AutoSwitchOnceAsleep`]).
+pub fn set_auto_switch_once_asleep(value: AutoSwitchOnceAsleep) -> packet::Outbound {
+    packet::Outbound::new(packet::Command([21, 143]), value.bytes().to_vec())
 }
 
 #[cfg(test)]

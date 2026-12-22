@@ -32,6 +32,7 @@ mod tag {
     pub const BUTTONS: [u8; 4] = [0x0f, 0x10, 0x11, 0x12];
     pub const PROMPTS: u8 = 0x1a;
     pub const FLAGS: u8 = 0x1b;
+    pub const AUTO_SWITCH_ONCE_ASLEEP: u8 = 0x21;
     pub const AUTO_STOP_TIMER: u8 = 0x51;
 }
 
@@ -65,6 +66,7 @@ pub struct D1303StateUpdatePacket {
     pub incoming_calls_during_bluetooth_mode: d1303::structures::IncomingCallsDuringBluetoothMode,
     pub tap_controls_disabled: d1303::structures::TapControlsDisabled,
     pub auto_stop_timer: d1303::structures::AutoStopTimer,
+    pub auto_switch_once_asleep: d1303::structures::AutoSwitchOnceAsleep,
 }
 
 impl Default for D1303StateUpdatePacket {
@@ -86,6 +88,7 @@ impl Default for D1303StateUpdatePacket {
                 duration_in_minutes: 30,
                 time_left_in_seconds: 0,
             },
+            auto_switch_once_asleep: Default::default(),
         }
     }
 }
@@ -216,6 +219,13 @@ impl FromPacketBody for D1303StateUpdatePacket {
         )?
         .unwrap_or(default.auto_stop_timer);
 
+        let auto_switch_once_asleep = parse_value(
+            &entries,
+            tag::AUTO_SWITCH_ONCE_ASLEEP,
+            d1303::structures::AutoSwitchOnceAsleep::take,
+        )?
+        .unwrap_or_default();
+
         Ok((
             remaining,
             Self {
@@ -242,6 +252,7 @@ impl FromPacketBody for D1303StateUpdatePacket {
                     flag_byte(flag_byte::TAP_CONTROLS_DISABLED) != 0,
                 ),
                 auto_stop_timer,
+                auto_switch_once_asleep,
             },
         ))
     }
@@ -298,6 +309,10 @@ impl ToPacket for D1303StateUpdatePacket {
         entries.extend([
             (tag::PROMPTS, vec![prompts, 0]),
             (tag::FLAGS, flags.to_vec()),
+            (
+                tag::AUTO_SWITCH_ONCE_ASLEEP,
+                self.auto_switch_once_asleep.bytes().to_vec(),
+            ),
             (tag::AUTO_STOP_TIMER, self.auto_stop_timer.bytes().collect()),
         ]);
 
