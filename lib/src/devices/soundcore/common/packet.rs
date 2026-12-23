@@ -11,6 +11,7 @@ pub use packet_io_controller::*;
 
 use nom::{
     IResult, Parser,
+    branch::alt,
     bytes::streaming::{tag, take},
     combinator::{map, map_opt},
     error::{ContextError, ParseError, context},
@@ -195,9 +196,19 @@ impl Direction {
         self,
     ) -> impl Fn(&'a [u8]) -> IResult<&'a [u8], Self, E> {
         move |input| {
+            let bytes = self.bytes();
+            let alternate_bytes = match self {
+                Self::Outbound => bytes,
+                // The AeroClip 2 (D1105) sends its state update packet with 4 as the last byte. It
+                // uses 0 when replying to unsupported requests, so that must not be accepted.
+                Self::Inbound => [0x09, 0xff, 0x00, 0x00, 0x04],
+            };
             context(
                 "packet direction",
-                map(tag(self.bytes().as_slice()), |_| self),
+                map(
+                    alt((tag(bytes.as_slice()), tag(alternate_bytes.as_slice()))),
+                    |_| self,
+                ),
             )
             .parse(input)
         }
@@ -241,6 +252,29 @@ mod tests {
             Outbound::take_with_checksum::<VerboseError<_>>(&packet_bytes).unwrap();
         assert_eq!(remainder, [0u8; 0]);
         assert_eq!(parsed_packet, packet);
+    }
+
+    // Header of the state update packet of an AeroClip 2 (D1105), with a shorter body.
+    #[test]
+    fn inbound_direction_may_end_with_4() {
+        let packet_bytes = [
+            0x09, 0xff, 0x00, 0x00, 0x04, 0x01, 0x01, 0x0b, 0x00, 0x07, 0x20,
+        ];
+        let (remainder, parsed_packet) =
+            Inbound::take_with_checksum::<VerboseError<_>>(&packet_bytes).unwrap();
+        assert_eq!(remainder, [0u8; 0]);
+        assert_eq!(parsed_packet, Inbound::new(Command([1, 1]), vec![7]));
+    }
+
+    // An AeroClip 2 (D1105) answers requests it does not support like this. It must not be mistaken
+    // for an ack.
+    #[test]
+    fn inbound_direction_ending_with_0_is_rejected() {
+        let packet_bytes = [0x09, 0xff, 0x00, 0x00, 0x00, 0x01, 0x04, 0x0a, 0x00, 0x17];
+        assert!(matches!(
+            Inbound::take_with_checksum::<VerboseError<_>>(&packet_bytes),
+            Err(nom::Err::Error(_))
+        ));
     }
 
     #[test]
