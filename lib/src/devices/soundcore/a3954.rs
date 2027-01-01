@@ -208,18 +208,59 @@ pub const SLIDE_DOWN_ACTIONS: &[ButtonAction] = &[ButtonAction {
 }];
 
 #[cfg(test)]
+pub mod test_fixtures {
+    // Liberty 4 Pro, firmware 03.23/03.23, case firmware 02.56. No slide button configuration.
+    // Source: https://github.com/Oppzippy/OpenSCQ30/issues/246, with the serial numbers (bytes
+    // 16..32 and 38..44) replaced.
+    pub const ISSUE_246_BODY: [u8; 161] = [
+        1, 0, 100, 97, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 52, 48, 48, 48,
+        48, 48, 48, 48, 48, 48, 48, 48, 49, 48, 50, 46, 53, 54, 7, 0, 0, 0, 0, 0, 1, 0, 0, 120,
+        120, 120, 120, 120, 120, 120, 120, 120, 120, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 102, 102, 50, 51, 255,
+        255, 68, 68, 51, 2, 6, 0, 0, 0, 0, 255, 0, 0, 0, 0, 91, 1, 49, 1, 1, 0, 1, 1, 2, 0, 90, 0,
+        0, 0, 0, 0, 0, 0, 49, 1, 0, 1, 0, 1, 255,
+    ];
+
+    // Liberty 4 Pro, firmware 03.23/03.23, case firmware 01.56. No slide button configuration.
+    // Source: https://github.com/Oppzippy/OpenSCQ30/issues/284, with the serial numbers (bytes
+    // 16..32 and 38..44) replaced.
+    pub const ISSUE_284_BODY: [u8; 161] = [
+        1, 1, 100, 99, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 52, 48, 48, 48,
+        48, 48, 48, 48, 48, 48, 48, 48, 50, 48, 49, 46, 53, 54, 9, 0, 0, 0, 0, 0, 2, 4, 0, 150,
+        150, 100, 100, 120, 140, 150, 160, 120, 120, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+        255, 0, 0, 254, 254, 254, 254, 254, 254, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 102, 102, 50,
+        51, 255, 255, 68, 68, 51, 2, 6, 0, 2, 1, 1, 255, 0, 0, 0, 0, 99, 1, 50, 1, 1, 0, 1, 1, 2,
+        0, 90, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 1, 0, 1, 255,
+    ];
+
+    // Firmware 03.29/03.29, case firmware 02.58. Includes slide button configuration. Same packet as
+    // a3954::tests::parses_known_packet
+    pub const FULL_BODY: [u8; 165] = [
+        0, 1, 99, 100, 0, 0, 48, 51, 46, 50, 57, 48, 51, 46, 50, 57, 51, 57, 53, 52, 68, 69, 55,
+        55, 53, 49, 56, 65, 57, 68, 70, 52, 48, 50, 46, 53, 56, 9, 244, 157, 138, 83, 43, 186, 254,
+        254, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 0, 1, 145, 147, 139, 141, 122, 111, 105, 100, 60, 60, 145, 147, 139, 141,
+        122, 111, 105, 100, 60, 60, 0, 0, 0, 0, 1, 145, 147, 139, 130, 122, 133, 133, 114, 60, 60,
+        145, 147, 139, 130, 122, 133, 133, 114, 60, 60, 0, 0, 10, 102, 102, 50, 51, 255, 255, 68,
+        68, 51, 2, 6, 0, 0, 255, 1, 255, 0, 0, 0, 0, 94, 1, 110, 1, 0, 0, 0, 1, 0, 1, 95, 0, 0, 1,
+        0, 0, 0, 0, 110, 1, 0, 1, 0, 0, 255, 0, 0, 17, 17,
+    ];
+}
+
+#[cfg(test)]
 mod tests {
     use std::collections::HashMap;
 
+    use super::*;
+
     use crate::{
         DeviceModel,
-        devices::soundcore::{
-            a3954::packets::inbound::fixtures::{FULL_BODY, ISSUE_246_BODY, ISSUE_284_BODY},
-            common::{
-                device::{SoundcoreDeviceConfig, test_utils::TestSoundcoreDevice},
-                packet::{self, outbound::ToPacket},
-                structures::button_configuration::Button,
-            },
+        devices::soundcore::common::{
+            device::{SoundcoreDeviceConfig, test_utils::TestSoundcoreDevice},
+            packet::{self, outbound::ToPacket},
+            structures::button_configuration::Button,
         },
         settings::{SettingId, Value},
     };
@@ -249,8 +290,8 @@ mod tests {
         // Left double press is 0x32: PreviousSong when TWS is connected, NextSong when disconnected.
         // #246 is TWS disconnected, #284 is TWS connected.
         for (body, left_double_press) in [
-            (&ISSUE_246_BODY, "NextSong"),
-            (&ISSUE_284_BODY, "PreviousSong"),
+            (&test_fixtures::ISSUE_246_BODY, "NextSong"),
+            (&test_fixtures::ISSUE_284_BODY, "PreviousSong"),
         ] {
             let device = device_with_state_update_body(body).await;
             device.assert_setting_values([
@@ -273,7 +314,7 @@ mod tests {
                 );
             }
         }
-        let device = device_with_state_update_body(&ISSUE_284_BODY).await;
+        let device = device_with_state_update_body(&test_fixtures::ISSUE_284_BODY).await;
         device.assert_setting_values([
             (SettingId::BatteryLevelLeft, "100/100".into()),
             (SettingId::BatteryLevelRight, "99/100".into()),
@@ -284,7 +325,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn setting_unreported_slide_buttons_fails_without_sending_packets() {
-        let mut device = device_with_state_update_body(&ISSUE_284_BODY).await;
+        let mut device = device_with_state_update_body(&test_fixtures::ISSUE_284_BODY).await;
         for setting_id in SLIDE_SETTINGS {
             device
                 .assert_set_settings_fails_without_sending_packets(vec![(
@@ -305,7 +346,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn setting_button_without_slide_buttons_sends_only_that_button() {
-        let mut device = device_with_state_update_body(&ISSUE_284_BODY).await;
+        let mut device = device_with_state_update_body(&test_fixtures::ISSUE_284_BODY).await;
         device
             .assert_set_settings_response(
                 vec![(SettingId::LeftSinglePress, Some("NextSong").into())],
@@ -325,7 +366,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn setting_slide_button_sends_packet() {
-        let mut device = device_with_state_update_body(&FULL_BODY).await;
+        let mut device = device_with_state_update_body(&test_fixtures::FULL_BODY).await;
         device
             .assert_set_settings_response(
                 vec![(SettingId::RightSlideDown, Value::OptionalString(None))],

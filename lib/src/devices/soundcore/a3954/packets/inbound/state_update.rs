@@ -284,55 +284,13 @@ impl ToPacket for A3954StateUpdatePacket {
 state_update_packet_module!(A3954State, A3954StateUpdatePacket);
 
 #[cfg(test)]
-pub mod fixtures {
-    // Liberty 4 Pro, firmware 03.23/03.23, case firmware 02.56. No slide button configuration.
-    // Source: https://github.com/Oppzippy/OpenSCQ30/issues/246, with the serial numbers (bytes
-    // 16..32 and 38..44) replaced.
-    pub const ISSUE_246_BODY: [u8; 161] = [
-        1, 0, 100, 97, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 52, 48, 48, 48,
-        48, 48, 48, 48, 48, 48, 48, 48, 49, 48, 50, 46, 53, 54, 7, 0, 0, 0, 0, 0, 1, 0, 0, 120,
-        120, 120, 120, 120, 120, 120, 120, 120, 120, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 102, 102, 50, 51, 255,
-        255, 68, 68, 51, 2, 6, 0, 0, 0, 0, 255, 0, 0, 0, 0, 91, 1, 49, 1, 1, 0, 1, 1, 2, 0, 90, 0,
-        0, 0, 0, 0, 0, 0, 49, 1, 0, 1, 0, 1, 255,
-    ];
-
-    // Liberty 4 Pro, firmware 03.23/03.23, case firmware 01.56. No slide button configuration.
-    // Source: https://github.com/Oppzippy/OpenSCQ30/issues/284, with the serial numbers (bytes
-    // 16..32 and 38..44) replaced.
-    pub const ISSUE_284_BODY: [u8; 161] = [
-        1, 1, 100, 99, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 52, 48, 48, 48,
-        48, 48, 48, 48, 48, 48, 48, 48, 50, 48, 49, 46, 53, 54, 9, 0, 0, 0, 0, 0, 2, 4, 0, 150,
-        150, 100, 100, 120, 140, 150, 160, 120, 120, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-        255, 0, 0, 254, 254, 254, 254, 254, 254, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 102, 102, 50,
-        51, 255, 255, 68, 68, 51, 2, 6, 0, 2, 1, 1, 255, 0, 0, 0, 0, 99, 1, 50, 1, 1, 0, 1, 1, 2,
-        0, 90, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 1, 0, 1, 255,
-    ];
-
-    // Firmware 03.29/03.29, case firmware 02.58. Includes slide button configuration. Same packet as
-    // a3954::tests::parses_known_packet
-    pub const FULL_BODY: [u8; 165] = [
-        0, 1, 99, 100, 0, 0, 48, 51, 46, 50, 57, 48, 51, 46, 50, 57, 51, 57, 53, 52, 68, 69, 55,
-        55, 53, 49, 56, 65, 57, 68, 70, 52, 48, 50, 46, 53, 56, 9, 244, 157, 138, 83, 43, 186, 254,
-        254, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 255, 255, 255, 255, 255, 255, 255,
-        255, 255, 255, 0, 1, 145, 147, 139, 141, 122, 111, 105, 100, 60, 60, 145, 147, 139, 141,
-        122, 111, 105, 100, 60, 60, 0, 0, 0, 0, 1, 145, 147, 139, 130, 122, 133, 133, 114, 60, 60,
-        145, 147, 139, 130, 122, 133, 133, 114, 60, 60, 0, 0, 10, 102, 102, 50, 51, 255, 255, 68,
-        68, 51, 2, 6, 0, 0, 255, 1, 255, 0, 0, 0, 0, 94, 1, 110, 1, 0, 0, 0, 1, 0, 1, 95, 0, 0, 1,
-        0, 0, 0, 0, 110, 1, 0, 1, 0, 0, 255, 0, 0, 17, 17,
-    ];
-}
-
-#[cfg(test)]
 mod tests {
     use nom_language::error::VerboseError;
 
     use openscq30_lib_has::MaybeHas;
     use tokio::sync::watch;
 
-    use super::{fixtures::*, *};
+    use super::*;
     use crate::devices::soundcore::common::{
         packet::inbound::TryToPacket,
         packet_manager::PacketHandler,
@@ -372,7 +330,10 @@ mod tests {
 
     #[test]
     fn parses_161_byte_packet_without_slide_buttons() {
-        for body in [&ISSUE_246_BODY, &ISSUE_284_BODY] {
+        for body in [
+            &a3954::test_fixtures::ISSUE_246_BODY,
+            &a3954::test_fixtures::ISSUE_284_BODY,
+        ] {
             let packet = parse(body).unwrap();
             assert_eq!(packet.slide_button_configuration, None);
             assert_eq!(
@@ -402,7 +363,7 @@ mod tests {
             assert_eq!(serialized[157..160], body[157..160]);
         }
         assert_eq!(
-            parse(&ISSUE_284_BODY)
+            parse(&a3954::test_fixtures::ISSUE_284_BODY)
                 .unwrap()
                 .case_firmware_version
                 .0
@@ -410,7 +371,7 @@ mod tests {
             "01.56",
         );
         assert_eq!(
-            parse(&ISSUE_246_BODY)
+            parse(&a3954::test_fixtures::ISSUE_246_BODY)
                 .unwrap()
                 .case_firmware_version
                 .0
@@ -421,7 +382,7 @@ mod tests {
 
     #[test]
     fn parses_165_byte_packet_with_slide_buttons() {
-        let packet = parse(&FULL_BODY).unwrap();
+        let packet = parse(&a3954::test_fixtures::FULL_BODY).unwrap();
         assert_eq!(
             slide_button_bytes(&packet),
             Some(vec![0x00, 0x00, 0x11, 0x11])
@@ -432,7 +393,7 @@ mod tests {
     #[test]
     fn parses_non_default_slide_buttons() {
         // Synthetic: low nibble is the action when TWS is connected, high nibble when disconnected
-        let mut body = FULL_BODY;
+        let mut body = a3954::test_fixtures::FULL_BODY;
         body[161..].copy_from_slice(&[0xF0, 0x0F, 0x01, 0x1F]);
         let packet = parse(&body).unwrap();
         let slide_buttons = packet.slide_button_configuration.unwrap();
@@ -469,8 +430,14 @@ mod tests {
     #[test]
     fn rejects_truncated_packets() {
         for len in 0..161 {
-            assert!(parse(&FULL_BODY[..len]).is_err(), "length {len}");
-            assert!(try_to_packet(&FULL_BODY[..len]).is_err(), "length {len}");
+            assert!(
+                parse(&a3954::test_fixtures::FULL_BODY[..len]).is_err(),
+                "length {len}"
+            );
+            assert!(
+                try_to_packet(&a3954::test_fixtures::FULL_BODY[..len]).is_err(),
+                "length {len}"
+            );
         }
     }
 
@@ -480,29 +447,35 @@ mod tests {
         // configuration isn't treated as missing.
         for len in 162..165 {
             assert!(
-                A3954StateUpdatePacket::take::<VerboseError<_>>(&FULL_BODY[..len]).is_err(),
+                A3954StateUpdatePacket::take::<VerboseError<_>>(
+                    &a3954::test_fixtures::FULL_BODY[..len]
+                )
+                .is_err(),
                 "length {len}",
             );
-            assert!(try_to_packet(&FULL_BODY[..len]).is_err(), "length {len}");
+            assert!(
+                try_to_packet(&a3954::test_fixtures::FULL_BODY[..len]).is_err(),
+                "length {len}"
+            );
         }
     }
 
     #[test]
     fn slide_buttons_are_only_optional_at_the_end() {
         assert_eq!(
-            try_to_packet(&FULL_BODY[..161])
+            try_to_packet(&a3954::test_fixtures::FULL_BODY[..161])
                 .unwrap()
                 .slide_button_configuration,
             None,
         );
         assert!(
-            try_to_packet(&FULL_BODY)
+            try_to_packet(&a3954::test_fixtures::FULL_BODY)
                 .unwrap()
                 .slide_button_configuration
                 .is_some()
         );
 
-        let mut body = FULL_BODY.to_vec();
+        let mut body = a3954::test_fixtures::FULL_BODY.to_vec();
         body.push(0xAB);
         let (remaining, packet) = A3954StateUpdatePacket::take::<VerboseError<_>>(&body).unwrap();
         assert_eq!(remaining, [0xAB]);
@@ -530,8 +503,10 @@ mod tests {
 
     #[tokio::test]
     async fn state_update_packet_handler_updates_slide_buttons() {
-        let (sender, _receiver) =
-            watch::channel(A3954State::new(parse(&FULL_BODY).unwrap(), Vec::new()));
+        let (sender, _receiver) = watch::channel(A3954State::new(
+            parse(&a3954::test_fixtures::FULL_BODY).unwrap(),
+            Vec::new(),
+        ));
         let full_slide_buttons = slide_buttons_in_state(&sender.borrow());
         assert!(full_slide_buttons.is_some());
 
@@ -545,22 +520,26 @@ mod tests {
         };
 
         // Some -> None
-        handle(&ISSUE_284_BODY).await.unwrap();
+        handle(&a3954::test_fixtures::ISSUE_284_BODY).await.unwrap();
         assert_eq!(slide_buttons_in_state(&sender.borrow()), None);
         // None -> None
-        handle(&ISSUE_246_BODY).await.unwrap();
+        handle(&a3954::test_fixtures::ISSUE_246_BODY).await.unwrap();
         assert_eq!(slide_buttons_in_state(&sender.borrow()), None);
 
         // A rejected packet leaves the state unchanged
         let before = sender.borrow().clone();
-        assert!(handle(&FULL_BODY[..163]).await.is_err());
+        assert!(
+            handle(&a3954::test_fixtures::FULL_BODY[..163])
+                .await
+                .is_err()
+        );
         assert_eq!(*sender.borrow(), before);
 
         // None -> Some
-        handle(&FULL_BODY).await.unwrap();
+        handle(&a3954::test_fixtures::FULL_BODY).await.unwrap();
         assert_eq!(slide_buttons_in_state(&sender.borrow()), full_slide_buttons);
         // Some -> Some
-        handle(&FULL_BODY).await.unwrap();
+        handle(&a3954::test_fixtures::FULL_BODY).await.unwrap();
         assert_eq!(slide_buttons_in_state(&sender.borrow()), full_slide_buttons);
     }
 }
