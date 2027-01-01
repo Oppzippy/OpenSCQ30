@@ -78,7 +78,7 @@ impl From<rusqlite::Error> for Error {
     #[track_caller]
     fn from(err: rusqlite::Error) -> Self {
         if let Some(sqlite_err) = err.sqlite_error()
-            && sqlite_err.extended_code == SQLITE_CONSTRAINT_UNIQUE
+            && i32::from(sqlite_err.extended_code) == SQLITE_CONSTRAINT_UNIQUE
         {
             return Self::AlreadyExists { source: err };
         }

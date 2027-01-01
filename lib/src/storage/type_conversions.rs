@@ -3,7 +3,7 @@ use std::str::FromStr;
 use macaddr::MacAddr6;
 use rusqlite::{
     ToSql,
-    types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, Value, ValueRef},
+    types::{Assign, FromSql, FromSqlError, FromSqlResult},
 };
 
 use crate::devices::DeviceModel;
@@ -18,8 +18,8 @@ impl FromSql for SqliteMacAddr6 {
     }
 }
 impl ToSql for SqliteMacAddr6 {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Owned(Value::Text(self.0.to_string())))
+    fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
+        assign.assign_transient_text(self.0.to_string())
     }
 }
 
@@ -33,8 +33,8 @@ impl FromSql for SqliteDeviceModel {
     }
 }
 impl ToSql for SqliteDeviceModel {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+    fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
         let text: &'static str = self.0.into();
-        Ok(ToSqlOutput::Borrowed(ValueRef::Text(text.as_bytes())))
+        assign.assign_transient_text(text)
     }
 }

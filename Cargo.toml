@@ -72,7 +72,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 macaddr = "1"
 heck = "0.5"
-itertools = "0.15"
+itertools = "0.16"
 futures = "0.3"
 strum = "0.28"
 serde = "1"
@@ -94,7 +94,7 @@ bluer = "0.17"
 hex = "0.4"
 async-trait = "0.1"
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git" }
-rusqlite = "0.43"
+rusqlite = "0.44"
 syn = "3"
 quote = "1"
 proc-macro2 = "1"
@@ -105,7 +105,7 @@ tabled = "0.22"
 terminal_size = "0.4"
 insta = "1"
 insta-cmd = "0.7"
-sysinfo = "0.39"
+sysinfo = "0.40"
 csv = "1"
 indexmap = "2"
 paste = "1"
@@ -120,12 +120,6 @@ objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-core-foundation = "0.3"
 objc2-io-bluetooth = "0.3"
-
-[patch.'https://github.com/wash2/accesskit']
-accesskit = { git = "https://github.com/Oppzippy/accesskit.git", branch = "iced-0.14" }
-accesskit_windows = { git = "https://github.com/Oppzippy/accesskit.git", branch = "iced-0.14" }
-accesskit_macos = { git = "https://github.com/Oppzippy/accesskit.git", branch = "iced-0.14" }
-accesskit_winit = { git = "https://github.com/Oppzippy/accesskit.git", branch = "iced-0.14" }
 
 [patch.'https://github.com/pop-os/softbuffer']
 softbuffer = { git = "https://github.com/Oppzippy/softbuffer.git" }
