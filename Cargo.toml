@@ -47,6 +47,7 @@ unused_result_ok = "warn"
 [profile.release]
 strip = true
 lto = true
+trim-paths = "all"
 
 [profile.release-fast]
 inherits = "release"
