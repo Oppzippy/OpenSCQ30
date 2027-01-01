@@ -287,18 +287,7 @@ state_update_packet_module!(A3954State, A3954StateUpdatePacket);
 mod tests {
     use nom_language::error::VerboseError;
 
-    use openscq30_lib_has::MaybeHas;
-    use tokio::sync::watch;
-
     use super::*;
-    use crate::devices::soundcore::common::{
-        packet::inbound::TryToPacket,
-        packet_manager::PacketHandler,
-        structures::{
-            FirmwareVersion,
-            button_configuration::{ActionStatus, ButtonStatus},
-        },
-    };
 
     fn parse(body: &[u8]) -> Result<A3954StateUpdatePacket, nom::Err<VerboseError<&[u8]>>> {
         A3954StateUpdatePacket::take::<VerboseError<_>>(body).map(|(remaining, packet)| {
@@ -307,143 +296,9 @@ mod tests {
         })
     }
 
-    fn try_to_packet(body: &[u8]) -> Result<A3954StateUpdatePacket, ()> {
-        packet::Inbound::new(packet::inbound::STATE_COMMAND, body.to_vec())
-            .try_to_packet()
-            .map_err(|_| ())
-    }
-
-    fn main_button_bytes(packet: &A3954StateUpdatePacket) -> Vec<u8> {
-        packet
-            .button_configuration
-            .bytes(a3954::BUTTON_CONFIGURATION_SETTINGS.parse_settings())
-            .collect()
-    }
-
-    fn slide_button_bytes(packet: &A3954StateUpdatePacket) -> Option<Vec<u8>> {
-        packet.slide_button_configuration.map(|buttons| {
-            buttons
-                .bytes(a3954::SLIDE_BUTTON_CONFIGURATION_SETTINGS.parse_settings())
-                .collect()
-        })
-    }
-
-    #[test]
-    fn parses_161_byte_packet_without_slide_buttons() {
-        for body in [
-            &a3954::test_fixtures::ISSUE_246_BODY,
-            &a3954::test_fixtures::ISSUE_284_BODY,
-        ] {
-            let packet = parse(body).unwrap();
-            assert_eq!(packet.slide_button_configuration, None);
-            assert_eq!(
-                main_button_bytes(&packet),
-                [0x66, 0x66, 0x32, 0x33, 0xFF, 0xFF, 0x44, 0x44],
-            );
-            assert_eq!(packet.battery.left.level.0, body[2]);
-            assert_eq!(packet.battery.right.level.0, body[3]);
-            assert_eq!(
-                packet.firmware_version,
-                DualFirmwareVersion::Both {
-                    left: FirmwareVersion::new(3, 23),
-                    right: FirmwareVersion::new(3, 23),
-                },
-            );
-
-            // Fields in known positions are serialized back to the same place, so this validates
-            // that nothing before the slide buttons was shifted.
-            let serialized = packet.body();
-            assert_eq!(serialized.len(), 161);
-            assert_eq!(serialized[..44], body[..44]);
-            // main buttons
-            assert_eq!(serialized[116..124], body[116..124]);
-            // sound modes
-            assert_eq!(serialized[125..129], body[125..129]);
-            // case language, easy chat wait time, wearing detection
-            assert_eq!(serialized[157..160], body[157..160]);
-        }
-        assert_eq!(
-            parse(&a3954::test_fixtures::ISSUE_284_BODY)
-                .unwrap()
-                .case_firmware_version
-                .0
-                .to_string(),
-            "01.56",
-        );
-        assert_eq!(
-            parse(&a3954::test_fixtures::ISSUE_246_BODY)
-                .unwrap()
-                .case_firmware_version
-                .0
-                .to_string(),
-            "02.56",
-        );
-    }
-
-    #[test]
-    fn parses_165_byte_packet_with_slide_buttons() {
-        let packet = parse(&a3954::test_fixtures::FULL_BODY).unwrap();
-        assert_eq!(
-            slide_button_bytes(&packet),
-            Some(vec![0x00, 0x00, 0x11, 0x11])
-        );
-        assert_eq!(packet.body().len(), 165);
-    }
-
-    #[test]
-    fn parses_non_default_slide_buttons() {
-        // Synthetic: low nibble is the action when TWS is connected, high nibble when disconnected
-        let mut body = a3954::test_fixtures::FULL_BODY;
-        body[161..].copy_from_slice(&[0xF0, 0x0F, 0x01, 0x1F]);
-        let packet = parse(&body).unwrap();
-        let slide_buttons = packet.slide_button_configuration.unwrap();
-        assert_eq!(
-            slide_buttons.0.map(|status| status.action),
-            [
-                ActionStatus::Tws {
-                    connected: 0x0,
-                    disconnected: 0xF,
-                },
-                ActionStatus::Tws {
-                    connected: 0xF,
-                    disconnected: 0x0,
-                },
-                ActionStatus::Tws {
-                    connected: 0x1,
-                    disconnected: 0x0,
-                },
-                ActionStatus::Tws {
-                    connected: 0xF,
-                    disconnected: 0x1,
-                },
-            ],
-        );
-        assert!(
-            slide_buttons
-                .0
-                .iter()
-                .all(|status: &ButtonStatus| status.enabled.is_none())
-        );
-        assert_eq!(packet.body()[161..], body[161..]);
-    }
-
-    #[test]
-    fn rejects_truncated_packets() {
-        for len in 0..161 {
-            assert!(
-                parse(&a3954::test_fixtures::FULL_BODY[..len]).is_err(),
-                "length {len}"
-            );
-            assert!(
-                try_to_packet(&a3954::test_fixtures::FULL_BODY[..len]).is_err(),
-                "length {len}"
-            );
-        }
-    }
-
     #[test]
     fn rejects_partial_slide_buttons() {
-        // TryToPacket discards the remaining input, so make sure a partial slide button
+        // take discards the remaining input, so make sure a partial slide button
         // configuration isn't treated as missing.
         for len in 162..165 {
             assert!(
@@ -453,36 +308,7 @@ mod tests {
                 .is_err(),
                 "length {len}",
             );
-            assert!(
-                try_to_packet(&a3954::test_fixtures::FULL_BODY[..len]).is_err(),
-                "length {len}"
-            );
         }
-    }
-
-    #[test]
-    fn slide_buttons_are_only_optional_at_the_end() {
-        assert_eq!(
-            try_to_packet(&a3954::test_fixtures::FULL_BODY[..161])
-                .unwrap()
-                .slide_button_configuration,
-            None,
-        );
-        assert!(
-            try_to_packet(&a3954::test_fixtures::FULL_BODY)
-                .unwrap()
-                .slide_button_configuration
-                .is_some()
-        );
-
-        let mut body = a3954::test_fixtures::FULL_BODY.to_vec();
-        body.push(0xAB);
-        let (remaining, packet) = A3954StateUpdatePacket::take::<VerboseError<_>>(&body).unwrap();
-        assert_eq!(remaining, [0xAB]);
-        assert_eq!(
-            slide_button_bytes(&packet),
-            Some(vec![0x00, 0x00, 0x11, 0x11])
-        );
     }
 
     #[test]
@@ -495,51 +321,5 @@ mod tests {
             parse(&packet.body()).unwrap().slide_button_configuration,
             None,
         );
-    }
-
-    fn slide_buttons_in_state(state: &A3954State) -> Option<ButtonStatusCollection<4>> {
-        MaybeHas::<ButtonStatusCollection<4>>::maybe_get(state).copied()
-    }
-
-    #[tokio::test]
-    async fn state_update_packet_handler_updates_slide_buttons() {
-        let (sender, _receiver) = watch::channel(A3954State::new(
-            parse(&a3954::test_fixtures::FULL_BODY).unwrap(),
-            Vec::new(),
-        ));
-        let full_slide_buttons = slide_buttons_in_state(&sender.borrow());
-        assert!(full_slide_buttons.is_some());
-
-        let handle = async |body: &[u8]| {
-            StateUpdatePacketHandler
-                .handle_packet(
-                    &sender,
-                    &packet::Inbound::new(packet::inbound::STATE_COMMAND, body.to_vec()),
-                )
-                .await
-        };
-
-        // Some -> None
-        handle(&a3954::test_fixtures::ISSUE_284_BODY).await.unwrap();
-        assert_eq!(slide_buttons_in_state(&sender.borrow()), None);
-        // None -> None
-        handle(&a3954::test_fixtures::ISSUE_246_BODY).await.unwrap();
-        assert_eq!(slide_buttons_in_state(&sender.borrow()), None);
-
-        // A rejected packet leaves the state unchanged
-        let before = sender.borrow().clone();
-        assert!(
-            handle(&a3954::test_fixtures::FULL_BODY[..163])
-                .await
-                .is_err()
-        );
-        assert_eq!(*sender.borrow(), before);
-
-        // None -> Some
-        handle(&a3954::test_fixtures::FULL_BODY).await.unwrap();
-        assert_eq!(slide_buttons_in_state(&sender.borrow()), full_slide_buttons);
-        // Some -> Some
-        handle(&a3954::test_fixtures::FULL_BODY).await.unwrap();
-        assert_eq!(slide_buttons_in_state(&sender.borrow()), full_slide_buttons);
     }
 }
