@@ -5,12 +5,12 @@ mod quick_presets;
 use std::{
     borrow::Cow,
     collections::{HashMap, hash_map},
+    iter,
     path::PathBuf,
 };
 
 use cosmic::{
     Element, Task,
-    app::context_drawer::ContextDrawer,
     iced::{Length, keyboard},
     widget::{self, menu::KeyBind, nav_bar},
 };
@@ -57,6 +57,7 @@ pub enum Message {
     SetTimeMinute(SettingId, String),
     SetTimePm(SettingId, bool),
     RefreshTimeTwelveHour(SettingId),
+    HideContextDrawer,
 }
 
 impl From<quick_presets::Message> for Message {
@@ -71,6 +72,11 @@ impl From<throttle::Message> for Message {
     }
 }
 
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub enum ContextDrawerScreen {
+    QuickPreset,
+}
+
 #[must_use]
 pub enum Action {
     Task(Task<Message>),
@@ -78,6 +84,8 @@ pub enum Action {
     FocusTextInput(widget::Id),
     None,
     Disconnect,
+    ShowContextDrawer(ContextDrawerScreen),
+    HideContextDrawer,
 }
 
 pub struct DeviceSettingsModel {
@@ -300,6 +308,7 @@ enum Dialog {
     ImportStringConfirm(SettingId, String),
 }
 
+#[derive(PartialEq, Eq)]
 enum CustomCategory {
     QuickPresets,
     LegacyEqualizerMigration,
@@ -429,7 +438,15 @@ impl DeviceSettingsModel {
 
     pub fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
         self.nav_model.activate(id);
-        self.refresh()
+        let mut hide_context_task = None;
+        if self.nav_model.active_data::<CustomCategory>() != Some(&CustomCategory::QuickPresets) {
+            hide_context_task = Some(Task::done(Message::HideContextDrawer))
+        }
+        Task::batch(
+            hide_context_task
+                .into_iter()
+                .chain(iter::once(self.refresh())),
+        )
     }
 
     fn refresh(&mut self) -> Task<Message> {
@@ -743,16 +760,14 @@ impl DeviceSettingsModel {
         }
     }
 
-    pub fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
-        if matches!(
-            self.nav_model.active_data(),
-            Some(CustomCategory::QuickPresets)
-        ) {
-            self.quick_presets_model
-                .context_drawer()
-                .map(|context_drawer| context_drawer.map(Into::into))
-        } else {
-            None
+    pub fn context_drawer(
+        &self,
+        screen: ContextDrawerScreen,
+    ) -> widget::context_drawer::ContextDrawer<'_, Message> {
+        match screen {
+            ContextDrawerScreen::QuickPreset => {
+                self.quick_presets_model.context_drawer().map(Into::into)
+            }
         }
     }
 
@@ -763,6 +778,10 @@ impl DeviceSettingsModel {
                 quick_presets::Action::None => Action::None,
                 quick_presets::Action::Task(task) => Action::Task(task.map(Into::into)),
                 quick_presets::Action::FocusTextInput(id) => Action::FocusTextInput(id),
+                quick_presets::Action::ShowContextDrawer => {
+                    Action::ShowContextDrawer(ContextDrawerScreen::QuickPreset)
+                }
+                quick_presets::Action::HideContextDrawer => Action::HideContextDrawer,
             },
             Message::SetSetting(setting_id, value) => self.set_setting(setting_id, value),
             Message::SetTimeTwelveHour(setting_id, new_hour_text) => {
@@ -1038,6 +1057,7 @@ impl DeviceSettingsModel {
                 throttle::Action::None => Action::None,
             },
             Message::Disconnect => Action::Disconnect,
+            Message::HideContextDrawer => Action::HideContextDrawer,
         }
     }
 

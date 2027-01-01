@@ -10,7 +10,7 @@ use std::{
 
 use cosmic::{
     Application, ApplicationExt, Apply, Task,
-    app::{Core, context_drawer::ContextDrawer},
+    app::Core,
     iced::{Length, alignment, event, keyboard},
     widget::{self, menu::KeyBind, nav_bar},
 };
@@ -38,7 +38,7 @@ pub struct AppModel {
     config: Config,
     config_dir: PathBuf,
     about: widget::about::About,
-    context_drawer_screen: Option<ContextDrawerScreen>,
+    context_drawer_screen: ContextDrawerScreen,
     available_language_names: Vec<Cow<'static, str>>,
     available_languages: Vec<Option<LanguageIdentifier>>,
     theme_names: Vec<String>,
@@ -56,9 +56,12 @@ pub struct AppFlags {
     pub config_dir: PathBuf,
 }
 
+#[derive(PartialEq, Eq, Clone, Copy, Default)]
 enum ContextDrawerScreen {
     About,
+    #[default]
     Settings,
+    DeviceSettings(device_settings::ContextDrawerScreen),
 }
 
 #[derive(Debug, Clone)]
@@ -76,7 +79,7 @@ pub enum Message {
     CloseWarning,
     ToggleAbout,
     OpenUrl(String),
-    CloseContextDrawer,
+    HideContextDrawer,
     ConnectToDeviceFailed(String),
     CancelConnectToDevice,
     ToggleSettings,
@@ -194,7 +197,7 @@ impl Application for AppModel {
             config: flags.config,
             config_dir: flags.config_dir,
             about,
-            context_drawer_screen: None,
+            context_drawer_screen: ContextDrawerScreen::default(),
             available_language_names,
             available_languages,
             theme_names: AppTheme::VARIANTS
@@ -323,65 +326,54 @@ impl Application for AppModel {
         })
     }
 
-    fn context_drawer(&self) -> Option<ContextDrawer<'_, Self::Message>> {
-        if let Some(context_drawer_screen) = &self.context_drawer_screen {
-            match context_drawer_screen {
-                ContextDrawerScreen::About => Some(cosmic::app::context_drawer::about(
-                    &self.about,
-                    |url| Message::OpenUrl(url.to_owned()),
-                    Message::CloseContextDrawer,
-                )),
-                ContextDrawerScreen::Settings => Some(
-                    cosmic::app::context_drawer::context_drawer(
-                        widget::column![
-                            widget::settings::item::builder(fl!("preferred-language"))
-                                .flex_control(widget::dropdown(
-                                    &self.available_language_names,
-                                    Some(
-                                        self.config
-                                            .get()
-                                            .preferred_language
-                                            .as_ref()
-                                            .and_then(|preferred_language| {
-                                                LanguageIdentifier::from_str(preferred_language)
-                                                    .ok()
-                                            })
-                                            .and_then(|preferred_language| {
-                                                self.available_languages
-                                                    .iter()
-                                                    .skip(1)
-                                                    .position(|l| {
-                                                        l.as_ref() == Some(&preferred_language)
-                                                    })
-                                                    .map(|index| index + 1)
-                                            })
-                                            .unwrap_or_default(),
-                                    ),
-                                    Message::SetPreferredLanguage,
-                                )),
-                            widget::settings::item::builder(fl!("theme")).flex_control(
-                                widget::dropdown(
-                                    &self.theme_names,
-                                    AppTheme::VARIANTS
-                                        .iter()
-                                        .position(|theme| *theme == self.config.get().theme),
-                                    Message::SetTheme,
-                                )
+    fn context_drawer(&self) -> widget::context_drawer::ContextDrawer<'_, Self::Message> {
+        match &self.context_drawer_screen {
+            ContextDrawerScreen::About => cosmic::widget::context_drawer(
+                cosmic::widget::about(&self.about, |url| Message::OpenUrl(url.to_owned())),
+                Message::HideContextDrawer,
+            ),
+            ContextDrawerScreen::Settings => cosmic::widget::context_drawer(
+                widget::column![
+                    widget::settings::item::builder(fl!("preferred-language")).flex_control(
+                        widget::dropdown(
+                            &self.available_language_names,
+                            Some(
+                                self.config
+                                    .get()
+                                    .preferred_language
+                                    .as_ref()
+                                    .and_then(|preferred_language| {
+                                        LanguageIdentifier::from_str(preferred_language).ok()
+                                    })
+                                    .and_then(|preferred_language| {
+                                        self.available_languages
+                                            .iter()
+                                            .skip(1)
+                                            .position(|l| l.as_ref() == Some(&preferred_language))
+                                            .map(|index| index + 1)
+                                    })
+                                    .unwrap_or_default(),
                             ),
-                        ],
-                        Message::CloseContextDrawer,
-                    )
-                    .title(fl!("settings")),
-                ),
-            }
-        } else {
-            match &self.screen {
-                Screen::DeviceSelection(_device_selection_model) => None,
-                Screen::AddDevice(_add_device_model) => None,
-                Screen::Connecting { .. } => None,
-                Screen::DeviceSettings(device_settings_model) => device_settings_model
-                    .context_drawer()
-                    .map(|drawer| drawer.map(Message::DeviceSettingsScreen)),
+                            Message::SetPreferredLanguage,
+                        )
+                    ),
+                    widget::settings::item::builder(fl!("theme")).flex_control(widget::dropdown(
+                        &self.theme_names,
+                        AppTheme::VARIANTS
+                            .iter()
+                            .position(|theme| *theme == self.config.get().theme),
+                        Message::SetTheme,
+                    )),
+                ],
+                Message::HideContextDrawer,
+            )
+            .title(fl!("settings")),
+            ContextDrawerScreen::DeviceSettings(screen) => {
+                if let Screen::DeviceSettings(model) = &self.screen {
+                    model.context_drawer(*screen).map(Into::into)
+                } else {
+                    widget::context_drawer(widget::space(), Message::HideContextDrawer)
+                }
             }
         }
     }
@@ -439,10 +431,10 @@ impl Application for AppModel {
                         device_selection::Action::ConnectToDevice(paired_device) => {
                             let session = self.session.clone();
                             let canceled = Arc::new(Semaphore::new(0));
-                            self.screen = Screen::Connecting {
+                            self.set_screen(Screen::Connecting {
                                 canceled: canceled.clone(),
                                 name: paired_device.model.translate(),
-                            };
+                            });
                             return Task::future(async move {
                                 let connect_result = select! {
                                     connect_result = session.connect(paired_device.mac_address) => connect_result,
@@ -508,7 +500,7 @@ impl Application for AppModel {
             }
             Message::ActivateDeviceSelectionScreen => {
                 let (model, task) = DeviceSelectionModel::new(self.session.clone());
-                self.screen = Screen::DeviceSelection(model);
+                self.set_screen(Screen::DeviceSelection(model));
                 return task.map(Message::DeviceSelectionScreen).map(Into::into);
             }
             Message::DeviceSettingsScreen(message) => {
@@ -545,7 +537,7 @@ impl Application for AppModel {
             }
             Message::BackToDeviceSelection => {
                 let (model, task) = DeviceSelectionModel::new(self.session.clone());
-                self.screen = Screen::DeviceSelection(model);
+                self.set_screen(Screen::DeviceSelection(model));
                 return task.map(Message::DeviceSelectionScreen).map(Into::into);
             }
             Message::CancelConnectToDevice => {
@@ -566,7 +558,7 @@ impl Application for AppModel {
                     self.session.quick_preset_handler(),
                     self.config_dir.to_owned(),
                 );
-                self.screen = Screen::DeviceSettings(model);
+                self.set_screen(Screen::DeviceSettings(model));
                 return task.map(Message::DeviceSettingsScreen).map(Into::into);
             }
             Message::Warning(message) => {
@@ -579,13 +571,9 @@ impl Application for AppModel {
             Message::CloseWarning => {
                 self.warnings.pop_front();
             }
-            Message::CloseContextDrawer => self.context_drawer_screen = None,
+            Message::HideContextDrawer => self.hide_context_drawer(),
             Message::ToggleAbout => {
-                if matches!(self.context_drawer_screen, Some(ContextDrawerScreen::About)) {
-                    self.context_drawer_screen = None;
-                } else {
-                    self.context_drawer_screen = Some(ContextDrawerScreen::About);
-                }
+                self.toggle_context_drawer_screen(ContextDrawerScreen::About);
             }
             Message::OpenUrl(url) => {
                 if let Err(err) = open::that_detached(&url) {
@@ -702,18 +690,48 @@ impl AppModel {
             device_settings::Action::Disconnect => {
                 Task::done(Message::ActivateDeviceSelectionScreen.into())
             }
+            device_settings::Action::ShowContextDrawer(screen) => {
+                self.show_context_drawer_screen(ContextDrawerScreen::DeviceSettings(screen));
+                Task::none()
+            }
+            device_settings::Action::HideContextDrawer => {
+                self.hide_context_drawer();
+                Task::none()
+            }
+        }
+    }
+
+    fn set_screen(&mut self, screen: Screen) {
+        self.screen = screen;
+        if !matches!(&self.screen, Screen::DeviceSettings(_))
+            && matches!(
+                self.context_drawer_screen,
+                ContextDrawerScreen::DeviceSettings(_)
+            )
+        {
+            self.hide_context_drawer();
         }
     }
 
     fn toggle_settings(&mut self) {
-        if matches!(
-            self.context_drawer_screen,
-            Some(ContextDrawerScreen::Settings)
-        ) {
-            self.context_drawer_screen = None;
-        } else {
-            self.context_drawer_screen = Some(ContextDrawerScreen::Settings);
+        self.toggle_context_drawer_screen(ContextDrawerScreen::Settings);
+    }
+
+    fn toggle_context_drawer_screen(&mut self, screen: ContextDrawerScreen) {
+        // don't toggle when the screen changes and the context drawer is visible
+        if self.context_drawer_screen == screen || !self.core().show_context() {
+            self.toggle_show_context();
         }
+        self.context_drawer_screen = screen;
+    }
+
+    fn show_context_drawer_screen(&mut self, screen: ContextDrawerScreen) {
+        self.set_show_context(true);
+        self.context_drawer_screen = screen;
+    }
+
+    fn hide_context_drawer(&mut self) {
+        self.set_show_context(false);
     }
 }
 

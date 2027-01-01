@@ -1,6 +1,5 @@
 use cosmic::{
     Element, Task,
-    app::ContextDrawer,
     iced::{Length, alignment},
     widget,
 };
@@ -21,7 +20,7 @@ pub enum Message {
     SnapshotQuickPresetSettings(String),
     SetCreateQuickPresetName(String),
     EditQuickPresetToggleField(usize, bool),
-    EditQuickPresetClose,
+    HideContextDrawer,
     EditQuickPresetModified,
     ShowDeleteQuickPresetDialog(usize),
     DeleteQuickPreset(String),
@@ -33,6 +32,8 @@ pub enum Action {
     Task(Task<Message>),
     FocusTextInput(widget::Id),
     Warning(String),
+    ShowContextDrawer,
+    HideContextDrawer,
 }
 
 #[derive(Debug, Clone)]
@@ -124,40 +125,41 @@ impl QuickPresetsModel {
         })
     }
 
-    pub fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
-        self.editing_quick_preset
-            .as_ref()
-            .map(|editing_quick_preset| ContextDrawer {
-                title: Some(editing_quick_preset.name.as_str().into()),
-                actions: None,
-                header: None,
-                content: widget::column(editing_quick_preset.fields.iter().enumerate().map(
-                    |(i, field)| {
-                        widget::column![
-                            widget::toggler(field.is_enabled)
-                                .label(field.setting_id.translate())
-                                .width(Length::Fill)
-                                .on_toggle(move |enabled| {
-                                    Message::EditQuickPresetToggleField(i, enabled)
-                                }),
-                            widget::text::body(settings::localize_value(
-                                self.device.setting(&field.setting_id).as_ref(),
-                                &field.value,
-                            )),
-                        ]
-                        .padding(8)
-                        .into()
-                    },
-                ))
-                .push(
-                    widget::button::standard(fl!("overwrite-with-current-settings")).on_press(
-                        Message::SnapshotQuickPresetSettings(editing_quick_preset.name.to_owned()),
+    pub fn context_drawer(&self) -> widget::context_drawer::ContextDrawer<'_, Message> {
+        self.editing_quick_preset.as_ref().map_or(
+            widget::context_drawer(widget::space(), Message::HideContextDrawer),
+            |editing_quick_preset| {
+                widget::context_drawer(
+                    widget::column(editing_quick_preset.fields.iter().enumerate().map(
+                        |(i, field)| {
+                            widget::column![
+                                widget::toggler(field.is_enabled)
+                                    .label(field.setting_id.translate())
+                                    .width(Length::Fill)
+                                    .on_toggle(move |enabled| {
+                                        Message::EditQuickPresetToggleField(i, enabled)
+                                    }),
+                                widget::text::body(settings::localize_value(
+                                    self.device.setting(&field.setting_id).as_ref(),
+                                    &field.value,
+                                )),
+                            ]
+                            .padding(8)
+                            .into()
+                        },
+                    ))
+                    .push(
+                        widget::button::standard(fl!("overwrite-with-current-settings")).on_press(
+                            Message::SnapshotQuickPresetSettings(
+                                editing_quick_preset.name.to_owned(),
+                            ),
+                        ),
                     ),
+                    Message::HideContextDrawer,
                 )
-                .into(),
-                footer: None,
-                on_close: Message::EditQuickPresetClose,
-            })
+                .title(editing_quick_preset.name.as_str())
+            },
+        )
     }
 
     pub fn update(&mut self, message: Message) -> Action {
@@ -192,7 +194,7 @@ impl QuickPresetsModel {
                     .as_ref()
                     .and_then(|presets| presets.get(index))
                     .cloned();
-                Action::None
+                Action::ShowContextDrawer
             }
             Message::SetQuickPresets(quick_presets) => {
                 if let Some(editing_quick_preset) = &self.editing_quick_preset {
@@ -293,10 +295,7 @@ impl QuickPresetsModel {
                 }
                 Action::None
             }
-            Message::EditQuickPresetClose => {
-                self.editing_quick_preset = None;
-                Action::None
-            }
+            Message::HideContextDrawer => Action::HideContextDrawer,
             Message::EditQuickPresetModified => {
                 // TODO either modify in place instead of re-fetching all presets, or fetch only the modified preset
                 let quick_presets_handler = self.quick_presets_handler.clone();
