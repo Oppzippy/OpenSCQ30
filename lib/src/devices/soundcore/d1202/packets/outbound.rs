@@ -97,3 +97,100 @@ pub fn set_equalizer_configuration<
         .collect();
     packet::Outbound::new(packet::Command([3, 135]), body)
 }
+
+/// Ask the device to beep the requested earbud(s), or to stop beeping when
+/// both flags are false.
+///
+/// The payload is `[left_beep, right_beep, 0]`. The third byte was always 0 in
+/// captures from the official app, so we send 0 as well.
+///
+/// The left/right byte order is inferred from the order of taps in the official
+/// app's capture and still needs to be confirmed on real hardware (P31i /
+/// R60i NC, firmware 04.89): right-only, left-only, both, then all-off should beep
+/// the expected bud, and the all-off frame should silence them.
+pub fn find_earbuds(left_beep: bool, right_beep: bool) -> packet::Outbound {
+    packet::Outbound::new(
+        packet::Command([0x10, 0x89]),
+        vec![u8::from(left_beep), u8::from(right_beep), 0],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::devices::soundcore::common::packet::ChecksumKind;
+
+    // Mirrors common::packet::checksum::calculate_checksum so these vectors
+    // also verify the checksum independently of the frame builder.
+    fn checksum(bytes: &[u8]) -> u8 {
+        bytes.iter().fold(0_u8, |acc, byte| acc.wrapping_add(*byte))
+    }
+
+    fn assert_frame(left: bool, right: bool, expected: &[u8]) {
+        let frame = find_earbuds(left, right).bytes(ChecksumKind::Suffix);
+        assert_eq!(frame.as_slice(), expected);
+        // The checksum is the sum of all preceding bytes, mod 256.
+        assert_eq!(checksum(&frame[..frame.len() - 1]), frame[frame.len() - 1]);
+    }
+
+    #[test]
+    fn find_earbuds_both_on_frame() {
+        assert_frame(
+            true,
+            true,
+            &[
+                0x08, 0xee, 0x00, 0x00, 0x00, 0x10, 0x89, 0x0d, 0x00, 0x01, 0x01, 0x00, 0x9e,
+            ],
+        );
+    }
+
+    #[test]
+    fn find_earbuds_right_only_frame() {
+        assert_frame(
+            false,
+            true,
+            &[
+                0x08, 0xee, 0x00, 0x00, 0x00, 0x10, 0x89, 0x0d, 0x00, 0x00, 0x01, 0x00, 0x9d,
+            ],
+        );
+    }
+
+    #[test]
+    fn find_earbuds_left_only_frame() {
+        assert_frame(
+            true,
+            false,
+            &[
+                0x08, 0xee, 0x00, 0x00, 0x00, 0x10, 0x89, 0x0d, 0x00, 0x01, 0x00, 0x00, 0x9d,
+            ],
+        );
+    }
+
+    #[test]
+    fn find_earbuds_all_off_frame() {
+        assert_frame(
+            false,
+            false,
+            &[
+                0x08, 0xee, 0x00, 0x00, 0x00, 0x10, 0x89, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x9c,
+            ],
+        );
+    }
+
+    #[test]
+    fn find_earbuds_ack_frame() {
+        let ack = find_earbuds(true, true).ack().bytes(ChecksumKind::Suffix);
+        assert_eq!(
+            ack.as_slice(),
+            &[0x09, 0xff, 0x00, 0x00, 0x01, 0x10, 0x89, 0x0a, 0x00, 0xac]
+        );
+    }
+
+    #[test]
+    fn find_earbuds_checksum_test_vector() {
+        let header_and_payload = [
+            0x08, 0xee, 0x00, 0x00, 0x00, 0x10, 0x89, 0x0d, 0x00, 0x01, 0x01, 0x00,
+        ];
+        assert_eq!(checksum(&header_and_payload), 0x9e);
+    }
+}

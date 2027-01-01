@@ -150,3 +150,21 @@ sound_mode_enum!(
         Gaming = 3,
     }
 );
+
+/// The beep configuration requested by a "find earbuds" action.
+///
+/// This is only a request we send to the device. The device does not report
+/// find state back to us, and we do not assume the beep stops on its own.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct FindEarbudsRequest {
+    pub left_beep: bool,
+    pub right_beep: bool,
+}
+
+/// A pending find-earbuds request, consumed by the state modifier.
+///
+/// `None` means no action is pending. `Some` is sent to the device and then
+/// reset to `None`. `Some(FindEarbudsRequest { left_beep: false, right_beep:
+/// false })` is the "stop both" request.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct FindEarbudsPending(pub Option<FindEarbudsRequest>);
