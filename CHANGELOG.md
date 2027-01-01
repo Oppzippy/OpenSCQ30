@@ -13,6 +13,13 @@
 #### Fixes
 
 - Fix Soundcore Motion+ connection issues on Windows
+- Fix Soundcore Liberty 4 Pro connection failure with older firmware versions
+
+### Android
+
+#### Fixes
+
+- Fix keyboard missing minus sign to enter negative numbers in equalizer inputs
 
 ## v2.13.0
 
