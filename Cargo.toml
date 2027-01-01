@@ -55,6 +55,7 @@ lto = "thin"
 
 [profile.release-android]
 inherits = "release"
+opt-level = "z"
 strip = false        # uniffi-bindgen requires debug info
 
 [workspace.dependencies]
