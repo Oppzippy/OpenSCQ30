@@ -70,8 +70,7 @@ where
             return Ok(());
         }
 
-        // The device may not report this button configuration, in which case we have nothing to
-        // compare against, so don't send anything.
+        // The device may not support this button configuration
         let Some(target_statuses) =
             MaybeHas::<ButtonStatusCollection<NUM_BUTTONS>>::maybe_get(target_state)
         else {
@@ -109,20 +108,22 @@ where
                 )
                 .await?;
             state_sender.send_modify(|state| {
-                if let Some(statuses) =
-                    MaybeHas::<ButtonStatusCollection<NUM_BUTTONS>>::maybe_get_mut(state)
-                {
+                let maybe_statuses: Option<&mut ButtonStatusCollection<NUM_BUTTONS>> =
+                    state.maybe_get_mut();
+                if let Some(statuses) = maybe_statuses {
                     *statuses = *target_statuses;
                 }
             });
         } else {
             for (i, target) in target_statuses.0.iter().enumerate() {
-                let Some(current) = MaybeHas::<ButtonStatusCollection<NUM_BUTTONS>>::maybe_get(
-                    &*state_sender.borrow(),
-                )
-                .map(|statuses| statuses.0[i]) else {
-                    // A state update removed the button configuration while we were sending
-                    return Ok(());
+                let current = {
+                    let state = state_sender.borrow();
+                    let maybe_statuses: Option<&ButtonStatusCollection<NUM_BUTTONS>> =
+                        state.maybe_get();
+                    let Some(current) = maybe_statuses.map(|status| status.0[i]) else {
+                        return Ok(());
+                    };
+                    current
                 };
                 if current != *target {
                     let ButtonData {
@@ -161,9 +162,9 @@ where
                             .await?;
                     }
                     state_sender.send_modify(|state| {
-                        if let Some(statuses) =
-                            MaybeHas::<ButtonStatusCollection<NUM_BUTTONS>>::maybe_get_mut(state)
-                        {
+                        let maybe_statuses: Option<&mut ButtonStatusCollection<NUM_BUTTONS>> =
+                            state.maybe_get_mut();
+                        if let Some(statuses) = maybe_statuses {
                             statuses.0[i] = *target;
                         }
                     });
