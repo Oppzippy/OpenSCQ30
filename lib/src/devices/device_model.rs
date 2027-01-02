@@ -70,6 +70,7 @@ pub enum DeviceModel {
     SoundcoreD1202,
     SoundcoreD1202C,
     SoundcoreD1301,
+    SoundcoreD1303,
     SoundcoreD1402,
     SoundcoreDevelopment,
 }
@@ -134,6 +135,7 @@ impl DeviceModel {
             Self::SoundcoreD1202 => new_soundcore_device!(soundcore::d1202),
             Self::SoundcoreD1202C => new_soundcore_device!(soundcore::d1202),
             Self::SoundcoreD1301 => new_soundcore_device!(soundcore::d1301),
+            Self::SoundcoreD1303 => new_soundcore_device!(soundcore::d1303),
             Self::SoundcoreD1402 => new_soundcore_device!(soundcore::d1402),
             Self::SoundcoreDevelopment => new_soundcore_device!(soundcore::development),
         }
@@ -193,6 +195,7 @@ impl DeviceModel {
             Self::SoundcoreD1202 => new_soundcore_device!(soundcore::d1202),
             Self::SoundcoreD1202C => new_soundcore_device!(soundcore::d1202),
             Self::SoundcoreD1301 => new_soundcore_device!(soundcore::d1301),
+            Self::SoundcoreD1303 => new_soundcore_device!(soundcore::d1303),
             Self::SoundcoreD1402 => new_soundcore_device!(soundcore::d1402),
             Self::SoundcoreDevelopment => new_soundcore_device!(soundcore::development),
         }
