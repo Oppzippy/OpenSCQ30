@@ -8,6 +8,7 @@
 
 - Add macOS support (beta)
 - Add support for Soundcore Space 2 (D1402)
+- Add support for Soundcore Motion Boom (A3118)
 - Add Soundcore Liberty 4 NC dual connections, ldac, and sound mode cycle
 
 #### Fixes

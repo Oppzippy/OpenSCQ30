@@ -1,0 +1,40 @@
+use std::sync::Arc;
+
+use openscq30_lib_has::MaybeHas;
+use strum::{EnumIter, EnumString};
+
+use crate::{
+    api::settings::{CategoryId, SettingId},
+    devices::soundcore::{
+        a3118,
+        common::{modules::ModuleCollection, packet::PacketIOController},
+    },
+    macros::enum_subset,
+};
+
+mod setting_handler;
+mod state_modifier;
+
+enum_subset!(
+    SettingId,
+    #[derive(EnumIter, EnumString)]
+    enum AutoPowerOffSetting {
+        AutoPowerOff,
+    }
+);
+
+impl<T> ModuleCollection<T>
+where
+    T: MaybeHas<a3118::structures::AutoPowerOffDuration> + Clone + Send + Sync + 'static,
+{
+    pub fn add_a3118_auto_power_off(&mut self, packet_io: Arc<PacketIOController>) {
+        self.setting_manager.add_handler(
+            CategoryId::Miscellaneous,
+            setting_handler::AutoPowerOffSettingHandler,
+        );
+        self.state_modifiers
+            .push(Box::new(state_modifier::AutoPowerOffStateModifier::new(
+                packet_io,
+            )));
+    }
+}
